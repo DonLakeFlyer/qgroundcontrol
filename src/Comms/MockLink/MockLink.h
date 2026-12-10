@@ -492,6 +492,7 @@ private:
     const bool _sendRadioStatusEnabled = true; ///< Stream RADIO_STATUS at 1Hz (marks the link as a radio link)
     const bool _companionParams = _mockConfig->companionParams();  ///< Test-only: companion param component
     const quint32 _vehicleSystemId = 0;
+    const quint64 _vehicleUID = 0;
     const QGeoCoordinate _homeCoordinate = MockConfiguration::homeCoordinate(_mockConfig->homeLocationEnum());
     const double _defaultVehicleLatitude = _homeCoordinate.latitude();
     const double _defaultVehicleLongitude = _homeCoordinate.longitude();

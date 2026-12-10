@@ -1,4 +1,5 @@
 #include "MockLink.h"
+
 #include "MAVLinkLib.h"
 #include "LinkManager.h"
 #include "MAVLinkProtocol.h"
@@ -25,6 +26,7 @@
 #include <QtCore/QMutexLocker>
 #include <QtCore/QSet>
 #include <QtCore/QRandomGenerator>
+#include <QtCore/QSettings>
 #include <QtCore/QTemporaryFile>
 #include <QtCore/QThread>
 #include <QtCore/QTimer>
@@ -188,6 +190,7 @@ MockLink::MockLink(SharedLinkConfigurationPtr& config, QObject* parent)
           _mockConfig->systemId()
               ? _mockConfig->systemId()
               : (_mockConfig->incrementVehicleId() ? _nextVehicleSystemId++ : static_cast<int>(_nextVehicleSystemId)))
+    , _vehicleUID(_mockConfig->vehicleUID())
     , _vehicleLatitude(_defaultVehicleLatitude + ((static_cast<int>(_vehicleSystemId & 0xFF) - 128) * 0.0001))
     , _vehicleLongitude(_defaultVehicleLongitude + ((static_cast<int>(_vehicleSystemId & 0xFF) - 128) * 0.0001))
     , _boardVendorId(_mockConfig->boardVendorId())
@@ -2620,7 +2623,7 @@ void MockLink::_respondWithAutopilotVersion()
         reinterpret_cast<const uint8_t*>(&customVersion),   // os_custom_version,
         _boardVendorId,
         _boardProductId,
-        0,                                                  // uid
+        _vehicleUID,                                        // uid
         0                                                   // uid2
     );
     respondWithMavlinkMessage(msg);
@@ -2942,7 +2945,38 @@ void MockLink::_sendStatusTextMessages()
 
 MockLink *MockLink::_startMockLink(MockConfiguration *mockConfig)
 {
+    const SharedLinkConfigurationPtr previousConfig =
+        LinkManager::instance()->lastConfigurationByName(mockConfig->name());
+    const auto *const previousMockConfig = qobject_cast<const MockConfiguration *>(previousConfig.get());
+    const bool previousMockLinkActive =
+        previousConfig && previousConfig->isDynamic() && previousMockConfig && previousConfig->link();
+
+    bool persistVehicleUID = !previousMockLinkActive;
+    if (previousConfig && previousConfig->isDynamic() && previousMockConfig && !previousConfig->link()) {
+        mockConfig->setVehicleUID(previousMockConfig->vehicleUID());
+    } else if (!previousMockLinkActive) {
+        QSettings settings;
+        settings.beginGroup(QStringLiteral("MockLinkVehicleUIDs"));
+        bool ok = false;
+        const quint64 storedUID = settings.value(mockConfig->name()).toULongLong(&ok);
+        if (ok && storedUID != 0) {
+            mockConfig->setVehicleUID(storedUID);
+        }
+        settings.endGroup();
+    }
+
     mockConfig->setDynamic(true);
+    if (persistVehicleUID) {
+        QSettings settings;
+        settings.beginGroup(QStringLiteral("MockLinkVehicleUIDs"));
+        settings.setValue(mockConfig->name(), static_cast<qulonglong>(mockConfig->vehicleUID()));
+        settings.endGroup();
+        settings.sync();
+        if (settings.status() != QSettings::NoError) {
+            qCWarning(MockLinkLog) << "Unable to persist mock vehicle identity for" << mockConfig->name();
+        }
+    }
+
     SharedLinkConfigurationPtr config = LinkManager::instance()->addConfiguration(mockConfig);
 
     if (LinkManager::instance()->createConnectedLink(config)) {

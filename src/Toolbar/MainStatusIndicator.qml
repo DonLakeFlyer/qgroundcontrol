@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 import QGroundControl
@@ -9,6 +10,8 @@ RowLayout {
     spacing:    ScreenTools.defaultFontPixelWidth
 
     property var    _activeVehicle:     QGroundControl.multiVehicleManager.activeVehicle
+    property var    _vehicleProfileManager: QGroundControl.multiVehicleManager.vehicleProfileManager
+    property var    _vehicleProfileInfo: ({ status: "unavailable", profileId: "", profileName: "" })
     property var    _guidedController:  globals.guidedControllerFlyView
     property bool   _armed:             _activeVehicle ? _activeVehicle.armed : false
     property real   _margins:           ScreenTools.defaultFontPixelWidth
@@ -109,7 +112,26 @@ RowLayout {
         }
     }
 
-    on_ActiveVehicleChanged: _flownSinceArming = false
+    function refreshVehicleProfileInfo() {
+        _vehicleProfileInfo = _activeVehicle ? _vehicleProfileManager.infoForVehicle(_activeVehicle) :
+                                               ({ status: "unavailable", profileId: "", profileName: "" })
+    }
+
+    Component.onCompleted: refreshVehicleProfileInfo()
+
+    Connections {
+        target: _vehicleProfileManager
+        function onVehicleProfileStateChanged(vehicle) {
+            if (vehicle === control._activeVehicle) {
+                control.refreshVehicleProfileInfo()
+            }
+        }
+    }
+
+    on_ActiveVehicleChanged: {
+        _flownSinceArming = false
+        refreshVehicleProfileInfo()
+    }
 
     QGCLabel {
         id:                     mainStatusLabel
@@ -233,6 +255,26 @@ RowLayout {
                 text:               qsTr("Vehicle Sync")
                 color:              qgcPal.warningIndicator
                 visible:            _vehicleSyncing
+            }
+
+            StatusPill {
+                objectName:         "mainStatusVehicleProfileBadge"
+                text: {
+                    switch (_vehicleProfileInfo.status) {
+                    case "matched":
+                        return _vehicleProfileInfo.profileName
+                    case "identifying":
+                        return qsTr("Identifying")
+                    case "ambiguous":
+                        return qsTr("Choose Profile")
+                    case "unavailable":
+                        return qsTr("Identity Unknown")
+                    default:
+                        return qsTr("Unassigned")
+                    }
+                }
+                color:              _vehicleProfileInfo.status === "matched" ? qgcPal.colorGreen : qgcPal.warningIndicator
+                visible:            !!_activeVehicle && !_vehicleSyncing
             }
         }
 
@@ -414,6 +456,111 @@ RowLayout {
                             _activeVehicle.rebootVehicle()
                             mainWindow.closeIndicatorDrawer()
                         }
+                    }
+                }
+            }
+
+            QGCGroupBox {
+                objectName:         "mainStatusVehicleProfileGroup"
+                Layout.fillWidth:   true
+                heading:            qsTr("Vehicle Profile")
+                showDividers:       false
+                visible:            !!_activeVehicle
+
+                ColumnLayout {
+                    Layout.fillWidth:   true
+                    spacing:            _spacing
+
+                    QGCLabel {
+                        Layout.fillWidth:   true
+                        wrapMode:           Text.WordWrap
+                        text: {
+                            switch (_vehicleProfileInfo.status) {
+                            case "identifying":
+                                return qsTr("Identifying vehicle...")
+                            case "matched":
+                                return qsTr("Connected to profile: %1").arg(_vehicleProfileInfo.profileName)
+                            case "ambiguous":
+                                return qsTr("More than one profile matches this vehicle. Select the correct profile.")
+                            case "unassigned":
+                                return qsTr("No saved profile matches this vehicle.")
+                            default:
+                                return qsTr("Vehicle identity is unavailable. You can still assign a profile manually.")
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth:   true
+                        spacing:            _spacing
+                        enabled:            _vehicleProfileInfo.status !== "identifying"
+                        visible:            _vehicleProfileManager.profiles.length > 0
+
+                        QGCComboBox {
+                            id:                 vehicleProfileCombo
+                            objectName:         "mainStatusVehicleProfileCombo"
+                            Layout.fillWidth:   true
+                            model:              _vehicleProfileManager.profiles
+                            textRole:           "name"
+                            valueRole:          "id"
+                            Component.onCompleted: currentIndex = -1
+                            onModelChanged: currentIndex = -1
+                        }
+
+                        QGCButton {
+                            objectName: "mainStatusVehicleProfileAssignButton"
+                            text:       qsTr("Assign")
+                            enabled:    vehicleProfileCombo.currentIndex >= 0
+                            onClicked: {
+                                const vehicle = _activeVehicle
+                                const profileId = vehicleProfileCombo.currentValue
+                                if (_vehicleProfileManager.assignmentRequiresConfirmation(vehicle, profileId)) {
+                                    QGroundControl.showMessageDialog(
+                                        control,
+                                        qsTr("Reassign Vehicle Profile"),
+                                        qsTr("This profile is associated with a different autopilot. Reassign it to this vehicle? The previous autopilot will no longer match automatically."),
+                                        Dialog.Yes | Dialog.No,
+                                        function() {
+                                            if (vehicle && vehicle === _activeVehicle) {
+                                                _vehicleProfileManager.assignVehicleToProfile(vehicle, profileId, true)
+                                            }
+                                        })
+                                } else {
+                                    _vehicleProfileManager.assignVehicleToProfile(vehicle, profileId)
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth:   true
+                        spacing:            _spacing
+                        enabled:            _vehicleProfileInfo.status !== "identifying"
+
+                        QGCTextField {
+                            id:                 vehicleProfileNameField
+                            Layout.fillWidth:   true
+                            placeholderText:    qsTr("New profile name")
+                        }
+
+                        QGCButton {
+                            text:       qsTr("Create")
+                            enabled:    vehicleProfileNameField.text.trim().length > 0
+                            onClicked: {
+                                if (_vehicleProfileManager.createProfileForVehicle(
+                                        _activeVehicle, vehicleProfileNameField.text)) {
+                                    vehicleProfileNameField.clear()
+                                }
+                            }
+                        }
+                    }
+
+                    QGCLabel {
+                        Layout.fillWidth:   true
+                        text:               _vehicleProfileManager.errorMessage
+                        color:              qgcPal.colorRed
+                        wrapMode:           Text.WordWrap
+                        visible:            text.length > 0
                     }
                 }
             }

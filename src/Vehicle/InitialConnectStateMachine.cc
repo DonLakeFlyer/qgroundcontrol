@@ -1,21 +1,24 @@
 #include "InitialConnectStateMachine.h"
-#include "MAVLinkLib.h"
-#include "Vehicle.h"
-#include "VehicleLinkManager.h"
-#include "QGCCorePlugin.h"
-#include "QGCOptions.h"
-#include "FirmwarePlugin.h"
-#include "ParameterManager.h"
-#include "ComponentInformationManager.h"
-#include "MissionManager.h"
-#include "StandardModes.h"
-#include "GeoFenceManager.h"
-#include "RallyPointManager.h"
-#include "QGCLoggingCategory.h"
-#include "SettingsManager.h"
-#include "MavlinkSettings.h"
 
 #include <cstring>
+
+#include "ComponentInformationManager.h"
+#include "FirmwarePlugin.h"
+#include "GeoFenceManager.h"
+#include "MAVLinkLib.h"
+#include "MavlinkSettings.h"
+#include "MissionManager.h"
+#include "MultiVehicleManager.h"
+#include "ParameterManager.h"
+#include "QGCCorePlugin.h"
+#include "QGCLoggingCategory.h"
+#include "QGCOptions.h"
+#include "RallyPointManager.h"
+#include "SettingsManager.h"
+#include "StandardModes.h"
+#include "Vehicle.h"
+#include "VehicleLinkManager.h"
+#include "VehicleProfileManager.h"
 
 QGC_LOGGING_CATEGORY(InitialConnectStateMachineLog, "Vehicle.InitialConnectStateMachine")
 
@@ -51,7 +54,11 @@ void InitialConnectStateMachine::_createStates()
         MAV_COMP_ID_AUTOPILOT1
     );
     _stateAutopilotVersion->setSkipPredicate([this]() {
-        return _shouldSkipAutopilotVersionRequest();
+        const bool skip = _shouldSkipAutopilotVersionRequest();
+        if (skip) {
+            MultiVehicleManager::instance()->vehicleProfileManager()->vehicleIdentityUnavailable(vehicle());
+        }
+        return skip;
     });
     _stateAutopilotVersion->setFailureHandler([this](auto, auto) {
         _handleAutopilotVersionFailure();
@@ -254,9 +261,12 @@ void InitialConnectStateMachine::_handleAutopilotVersionSuccess(const mavlink_me
     mavlink_msg_autopilot_version_decode(&message, &autopilotVersion);
 
     vehicle()->_uid = (quint64)autopilotVersion.uid;
+    vehicle()->_uid2 = QByteArray(reinterpret_cast<const char*>(autopilotVersion.uid2), sizeof(autopilotVersion.uid2));
     vehicle()->_firmwareBoardVendorId = autopilotVersion.vendor_id;
     vehicle()->_firmwareBoardProductId = autopilotVersion.product_id;
     emit vehicle()->vehicleUIDChanged();
+    MultiVehicleManager::instance()->vehicleProfileManager()->resolveVehicleIdentity(vehicle(), vehicle()->_uid,
+                                                                                     vehicle()->_uid2);
 
     if (autopilotVersion.flight_sw_version != 0) {
         int majorVersion, minorVersion, patchVersion;
@@ -302,6 +312,7 @@ void InitialConnectStateMachine::_handleAutopilotVersionSuccess(const mavlink_me
 void InitialConnectStateMachine::_handleAutopilotVersionFailure()
 {
     qCDebug(InitialConnectStateMachineLog) << "AUTOPILOT_VERSION request failed, setting assumed capabilities";
+    MultiVehicleManager::instance()->vehicleProfileManager()->vehicleIdentityUnavailable(vehicle());
 
     uint64_t assumedCapabilities = MAV_PROTOCOL_CAPABILITY_MAVLINK2;
     if (vehicle()->px4Firmware() || vehicle()->apmFirmware()) {

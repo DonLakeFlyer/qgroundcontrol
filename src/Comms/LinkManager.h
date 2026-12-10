@@ -105,6 +105,7 @@ public:
     bool containsLink(const LinkInterface *link);
 
     SharedLinkConfigurationPtr addConfiguration(LinkConfiguration *config);
+    SharedLinkConfigurationPtr lastConfigurationByName(const QString& name) const;
     bool containsConfiguration(const QString& name) const;
 
     void startAutoConnectedLinks();

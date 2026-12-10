@@ -1,8 +1,11 @@
 #pragma once
 
+#include <array>
+#include <atomic>
 #include <functional>
 #include <memory>
 
+#include <QtCore/QByteArray>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QObject>
@@ -13,9 +16,6 @@
 #include <QtCore/QVariantList>
 #include <QtPositioning/QGeoCoordinate>
 #include <QtQmlIntegration/QtQmlIntegration>
-
-#include <array>
-#include <atomic>
 
 #include "QGCMAVLink.h"
 #include "VehicleFactGroup.h"
@@ -702,6 +702,8 @@ public:
 
     QString gitHash() const { return _gitHash; }
     quint64 vehicleUID() const { return _uid; }
+
+    QByteArray vehicleUID2() const { return _uid2; }
     QString vehicleUIDStr();
 
     bool soloFirmware() const { return _soloFirmware; }
@@ -1079,6 +1081,7 @@ private:
 
     QString _gitHash;
     quint64 _uid = 0;
+    QByteArray _uid2;
 
     uint64_t    _mavlinkSentCount       = 0;
     uint64_t    _mavlinkReceivedCount   = 0;

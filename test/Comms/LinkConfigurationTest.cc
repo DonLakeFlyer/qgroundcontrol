@@ -471,16 +471,19 @@ void LinkConfigurationTest::_testUdpResolveHostsUpdatesAddress()
 void LinkConfigurationTest::_testMockConfigurationCopiedAndPersisted()
 {
     MockConfiguration original(QStringLiteral("MockOrig"));
+    QVERIFY(original.vehicleUID() != 0);
     QVERIFY(!original.enableADSB());
     original.setHomeLocation(MockConfiguration::HomeLocationArduPilotSITL);
     original.setEnableADSB(true);
 
     const MockConfiguration copy(&original);
+    QCOMPARE(copy.vehicleUID(), original.vehicleUID());
     QCOMPARE(copy.homeLocationEnum(), MockConfiguration::HomeLocationArduPilotSITL);
     QVERIFY(copy.enableADSB());
 
     MockConfiguration dest(QStringLiteral("MockDest"));
     dest.copyFrom(&original);
+    QCOMPARE(dest.vehicleUID(), original.vehicleUID());
     QCOMPARE(dest.homeLocationEnum(), MockConfiguration::HomeLocationArduPilotSITL);
     QVERIFY(dest.enableADSB());
 
@@ -492,6 +495,7 @@ void LinkConfigurationTest::_testMockConfigurationCopiedAndPersisted()
 
     MockConfiguration loaded(QStringLiteral("MockLoad"));
     loaded.loadSettings(settings, root);
+    QCOMPARE(loaded.vehicleUID(), original.vehicleUID());
     QCOMPARE(loaded.homeLocationEnum(), MockConfiguration::HomeLocationArduPilotSITL);
     QVERIFY(loaded.enableADSB());
 }

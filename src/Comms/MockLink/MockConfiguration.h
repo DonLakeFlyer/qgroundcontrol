@@ -258,6 +258,9 @@ public:
     bool ftpCapability() const { return _ftpCapability; }
     void setFtpCapability(bool ftpCapability) { _ftpCapability = ftpCapability; }
 
+    quint64 vehicleUID() const { return _vehicleUID; }
+    void setVehicleUID(quint64 vehicleUID) { _vehicleUID = vehicleUID; }
+
     // Test-only: when false, RADIO_STATUS is not streamed, so the link is not detected as a radio link. Not persisted.
     bool sendRadioStatus() const { return _sendRadioStatus; }
     void setSendRadioStatus(bool sendRadioStatus) { _sendRadioStatus = sendRadioStatus; }
@@ -315,6 +318,7 @@ private:
     bool _startArmed = false;
     bool _preloadMission = false;
     quint32 _systemId = 0;  ///< Test override; zero allocates the next mock vehicle ID.
+    quint64 _vehicleUID = 0;
     bool _stayMavlinkV1 = false;
     bool _ftpCapability = false;
     bool _sendRadioStatus = true;
@@ -362,6 +366,7 @@ private:
     static constexpr const char *_gimbalDeviceIdKey = "GimbalDeviceId";
     static constexpr const char *_incrementVehicleIdKey = "IncrementVehicleId";
     static constexpr const char *_failureModeKey = "FailureMode";
+    static constexpr const char *_vehicleUIDKey = "VehicleUID";
     static constexpr const char *_cameraCaptureVideoKey = "CameraCaptureVideo";
     static constexpr const char *_cameraCaptureImageKey = "CameraCaptureImage";
     static constexpr const char *_cameraHasModesKey = "CameraHasModes";

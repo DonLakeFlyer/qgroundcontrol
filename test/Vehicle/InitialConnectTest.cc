@@ -3,30 +3,34 @@
 #include <memory>
 #include <optional>
 
+#include <QtCore/QRegularExpression>
+#include <QtCore/QTemporaryDir>
+#include <QtCore/QUuid>
+#include <QtCore/qscopeguard.h>
+#include <QtSql/QSqlQuery>
 #include <QtTest/QSignalSpy>
+#include <QtTest/QTest>
 
+#include "ComponentInformationManager.h"
 #include "Fixtures/RAIIFixtures.h"
 #include "GeoFenceManager.h"
 #include "LinkManager.h"
 #include "MAVLinkProtocol.h"
-#include "MultiVehicleManager.h"
+#include "MavlinkSettings.h"
+#include "MissionManager.h"
 #include "MockConfiguration.h"
 #include "MockLink.h"
 #include "MockLinkFTP.h"
 #include "MockLinkMissionItemHandler.h"
-#include "MissionManager.h"
+#include "MultiVehicleManager.h"
 #include "ParameterManager.h"
+#include "QGCSqlHelper.h"
 #include "RallyPointManager.h"
+#include "SettingsManager.h"
 #include "StandardModes.h"
 #include "UnitTest.h"
 #include "Vehicle.h"
-#include "ComponentInformationManager.h"
-#include "MavlinkSettings.h"
-#include "SettingsManager.h"
-
-#include <QtCore/QRegularExpression>
-#include <QtCore/qscopeguard.h>
-#include <QtTest/QTest>
+#include "VehicleProfileManager.h"
 
 void InitialConnectTest::_performTestCases_data()
 {
@@ -92,6 +96,132 @@ void InitialConnectTest::_boardVendorProductId()
     QSignalSpy vehicleRemovedSpy{mvm, &MultiVehicleManager::activeVehicleChanged};
     LinkManager::instance()->disconnectAll();
     QTRY_VERIFY_WITH_TIMEOUT(!vehicleRemovedSpy.isEmpty(), TestTimeout::mediumMs());
+}
+
+void InitialConnectTest::_mockLinkUIDIsStableAcrossReconnects()
+{
+    LinkManager::instance()->setConnectionsAllowed();
+    MultiVehicleManager* const multiVehicleManager = MultiVehicleManager::instance();
+    const auto disconnectLink = qScopeGuard([]() { LinkManager::instance()->disconnectAll(); });
+    const QString mockLinkName =
+        QStringLiteral("InitialConnectTest MockLink %1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    VehicleProfileManager vehicleProfileManager(tempDir.filePath(QStringLiteral("profiles.sqlite")));
+    QVERIFY2(vehicleProfileManager.errorMessage().isEmpty(), qPrintable(vehicleProfileManager.errorMessage()));
+
+    quint64 expectedUID = 0;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        auto* const mockConfig = new MockConfiguration(mockLinkName);
+        mockConfig->setFirmwareType(MAV_AUTOPILOT_PX4);
+        mockConfig->setVehicleType(MAV_TYPE_QUADROTOR);
+        QVERIFY(MockLink::startMockLink(mockConfig));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            multiVehicleManager->activeVehicle() && multiVehicleManager->activeVehicle()->isInitialConnectComplete(),
+            TestTimeout::mediumMs());
+
+        Vehicle* const vehicle = multiVehicleManager->activeVehicle();
+        const quint64 uid = vehicle->vehicleUID();
+        QVERIFY(uid != 0);
+        if (attempt == 0) {
+            expectedUID = uid;
+            vehicleProfileManager.trackVehicle(vehicle);
+            vehicleProfileManager.resolveVehicleIdentity(vehicle, uid, vehicle->vehicleUID2());
+            QVERIFY(vehicleProfileManager.createProfileForVehicle(vehicle, QStringLiteral("MockLink Copter")));
+            const QString profileId =
+                vehicleProfileManager.profiles().first().toMap().value(QStringLiteral("id")).toString();
+            QVERIFY(vehicleProfileManager.assignVehicleToProfile(vehicle, profileId));
+        } else {
+            vehicleProfileManager.trackVehicle(vehicle);
+            vehicleProfileManager.resolveVehicleIdentity(vehicle, uid, vehicle->vehicleUID2());
+            QCOMPARE(vehicleProfileManager.infoForVehicle(vehicle).value(QStringLiteral("status")).toString(),
+                     QStringLiteral("matched"));
+            QCOMPARE(vehicleProfileManager.infoForVehicle(vehicle).value(QStringLiteral("profileName")).toString(),
+                     QStringLiteral("MockLink Copter"));
+        }
+
+        LinkManager::instance()->disconnectAll();
+        QTRY_VERIFY_WITH_TIMEOUT(!multiVehicleManager->activeVehicle(), TestTimeout::mediumMs());
+        if (attempt > 0) {
+            QCOMPARE(uid, expectedUID);
+        }
+        if (attempt == 1) {
+            SharedLinkConfigurationPtr previousConfig = LinkManager::instance()->lastConfigurationByName(mockLinkName);
+            while (previousConfig) {
+                LinkManager::instance()->removeConfiguration(previousConfig.get());
+                previousConfig = LinkManager::instance()->lastConfigurationByName(mockLinkName);
+            }
+        }
+    }
+}
+
+void InitialConnectTest::_reassignedProfileUsesNewIdentity_data()
+{
+    QTest::addColumn<QString>("oldUid");
+    QTest::addColumn<QString>("oldUid2");
+    const QString uid = QStringLiteral("0000000000000001");
+    const QString uid2 = QStringLiteral("0102030405060708090A0B0C0D0E0F101112");
+    QTest::addRow("both") << uid << uid2;
+    QTest::addRow("uid-only") << uid << QStringLiteral("");
+    QTest::addRow("uid2-only") << QStringLiteral("") << uid2;
+}
+
+void InitialConnectTest::_reassignedProfileUsesNewIdentity()
+{
+    QFETCH(QString, oldUid);
+    QFETCH(QString, oldUid2);
+    LinkManager::instance()->setConnectionsAllowed();
+    const auto disconnectLink = qScopeGuard([]() { LinkManager::instance()->disconnectAll(); });
+    QVERIFY(MockLink::startPX4MockLink());
+    MultiVehicleManager* const multiVehicleManager = MultiVehicleManager::instance();
+    QTRY_VERIFY_WITH_TIMEOUT(
+        multiVehicleManager->activeVehicle() && multiVehicleManager->activeVehicle()->isInitialConnectComplete(),
+        TestTimeout::mediumMs());
+    Vehicle* const vehicle = multiVehicleManager->activeVehicle();
+    QVERIFY(vehicle->vehicleUID() != 0);
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString databasePath = tempDir.filePath(QStringLiteral("profiles.sqlite"));
+    {
+        VehicleProfileManager manager(databasePath);
+        QVERIFY2(manager.errorMessage().isEmpty(), qPrintable(manager.errorMessage()));
+    }
+    const quint64 oldUidValue = oldUid.isEmpty() ? 0 : 1;
+    {
+        QGCSqlHelper::ScopedConnection connection(databasePath, false, QStringLiteral("ProfileReassignmentTest"));
+        QVERIFY(connection.isValid());
+        QSqlQuery query(connection.database());
+        query.prepare(
+            QStringLiteral("INSERT INTO VehicleProfiles (id, name, firmware_type, vehicle_type, uid, uid2) VALUES (?, "
+                           "?, 3, 2, ?, ?)"));
+        query.addBindValue(QStringLiteral("profile"));
+        query.addBindValue(QStringLiteral("Copter"));
+        query.addBindValue(oldUid);
+        query.addBindValue(oldUid2);
+        QVERIFY(query.exec());
+    }
+
+    VehicleProfileManager manager(databasePath);
+    manager.trackVehicle(vehicle);
+    manager.resolveVehicleIdentity(vehicle, vehicle->vehicleUID(), vehicle->vehicleUID2());
+    QVERIFY(!manager.assignVehicleToProfile(vehicle, QStringLiteral("profile")));
+    QCOMPARE(manager.findProfileForIdentity(oldUidValue, QByteArray::fromHex(oldUid2.toLatin1()))
+                 .value(QStringLiteral("status"))
+                 .toString(),
+             QStringLiteral("matched"));
+
+    QVERIFY(manager.assignmentRequiresConfirmation(vehicle, QStringLiteral("profile")));
+    QVERIFY(manager.assignVehicleToProfile(vehicle, QStringLiteral("profile"), true));
+    VehicleProfileManager reloaded(databasePath);
+    QCOMPARE(reloaded.findProfileForIdentity(vehicle->vehicleUID(), vehicle->vehicleUID2())
+                 .value(QStringLiteral("profileId"))
+                 .toString(),
+             QStringLiteral("profile"));
+    QCOMPARE(reloaded.findProfileForIdentity(oldUidValue, QByteArray::fromHex(oldUid2.toLatin1()))
+                 .value(QStringLiteral("status"))
+                 .toString(),
+             QStringLiteral("unassigned"));
 }
 
 void InitialConnectTest::_notCompleteUntilSequenceFinishes()

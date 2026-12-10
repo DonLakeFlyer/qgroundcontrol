@@ -1,10 +1,23 @@
 #include "MockConfiguration.h"
 #include "QGCLoggingCategory.h"
 
+#include <QtCore/QRandomGenerator>
+
+namespace {
+
+quint64 generateMockVehicleUID()
+{
+    const quint64 uid = QRandomGenerator::global()->generate64();
+    return uid == 0 ? 1 : uid;
+}
+
+} // namespace
+
 QGC_LOGGING_CATEGORY(MockConfigurationLog, "Comms.MockLink.MockConfiguration")
 
 MockConfiguration::MockConfiguration(const QString &name, QObject *parent)
     : LinkConfiguration(name, parent)
+    , _vehicleUID(generateMockVehicleUID())
 {
     qCDebug(MockConfigurationLog) << this;
 }
@@ -24,6 +37,7 @@ MockConfiguration::MockConfiguration(const MockConfiguration* copy, QObject* par
     , _startArmed(copy->startArmed())
     , _preloadMission(copy->preloadMission())
     , _systemId(copy->systemId())
+    , _vehicleUID(copy->vehicleUID())
     , _stayMavlinkV1(copy->stayMavlinkV1())
     , _sendRadioStatus(copy->sendRadioStatus())
     , _companionParams(copy->companionParams())
@@ -99,6 +113,7 @@ void MockConfiguration::copyFrom(const LinkConfiguration *source)
     setStartArmed(mockLinkSource->startArmed());
     setPreloadMission(mockLinkSource->preloadMission());
     setSystemId(mockLinkSource->systemId());
+    _vehicleUID = mockLinkSource->vehicleUID();
     setStayMavlinkV1(mockLinkSource->stayMavlinkV1());
     setSendRadioStatus(mockLinkSource->sendRadioStatus());
     setCompanionParams(mockLinkSource->companionParams());
@@ -138,6 +153,10 @@ void MockConfiguration::loadSettings(QSettings &settings, const QString &root)
     setGimbalHasRetract(settings.value(_gimbalHasRetractKey, true).toBool());
     setGimbalHasNeutral(settings.value(_gimbalHasNeutralKey, true).toBool());
     setGimbalDeviceId(settings.value(_gimbalDeviceIdKey, static_cast<int>(MAV_COMP_ID_GIMBAL)).toInt());
+    const quint64 loadedVehicleUID = settings.value(_vehicleUIDKey).toULongLong();
+    if (loadedVehicleUID != 0) {
+        _vehicleUID = loadedVehicleUID;
+    }
 
     settings.endGroup();
 }
@@ -176,6 +195,7 @@ void MockConfiguration::saveSettings(QSettings &settings, const QString &root) c
     settings.setValue(_gimbalHasRetractKey, gimbalHasRetract());
     settings.setValue(_gimbalHasNeutralKey, gimbalHasNeutral());
     settings.setValue(_gimbalDeviceIdKey, gimbalDeviceId());
+    settings.setValue(_vehicleUIDKey, static_cast<qulonglong>(_vehicleUID));
 
     settings.endGroup();
 }

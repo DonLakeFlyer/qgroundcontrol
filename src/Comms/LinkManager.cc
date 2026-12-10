@@ -887,6 +887,17 @@ SharedLinkConfigurationPtr LinkManager::addConfiguration(LinkConfiguration *conf
     return _rgLinkConfigs.last();
 }
 
+SharedLinkConfigurationPtr LinkManager::lastConfigurationByName(const QString& name) const
+{
+    for (auto it = _rgLinkConfigs.crbegin(); it != _rgLinkConfigs.crend(); ++it) {
+        if (*it && (*it)->name() == name) {
+            return *it;
+        }
+    }
+
+    return {};
+}
+
 bool LinkManager::containsConfiguration(const QString& name) const
 {
     return std::ranges::any_of(_rgLinkConfigs, [&name](const SharedLinkConfigurationPtr& config) {

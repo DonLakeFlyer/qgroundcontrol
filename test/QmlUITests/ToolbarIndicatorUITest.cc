@@ -6,9 +6,12 @@
 #include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QScopeGuard>
+#include <QtCore/QStandardPaths>
+#include <QtCore/QUuid>
 #include <QtCore/QVariant>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <QtSql/QSqlQuery>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
 
@@ -20,8 +23,10 @@
 #include "MockLink.h"
 #include "MultiVehicleManager.h"
 #include "QGCPalette.h"
+#include "QGCSqlHelper.h"
 #include "SettingsManager.h"
 #include "Vehicle.h"
+#include "VehicleProfileManager.h"
 
 UT_REGISTER_TEST(ToolbarIndicatorUITest, TestLabel::Integration)
 
@@ -159,6 +164,76 @@ QQuickItem* findVehicleChecklistButton(QQuickItem* item)
 }
 
 }  // namespace
+
+void ToolbarIndicatorUITest::_profileReassignmentRequiresConfirmation()
+{
+    startUI();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+
+    QPointer<MockLink> mockLink;
+    QString profileId;
+    const auto cleanup = qScopeGuard([&] {
+        disconnectMockLink(mockLink);
+        stopUI();
+        if (!profileId.isEmpty()) {
+            const QString databasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
+                                         QStringLiteral("/VehicleProfiles.sqlite");
+            QGCSqlHelper::ScopedConnection connection(databasePath, false, QStringLiteral("ProfileUITestCleanup"));
+            QVERIFY(connection.isValid());
+            QSqlQuery query(connection.database());
+            query.prepare(QStringLiteral("DELETE FROM VehicleProfiles WHERE id = ?"));
+            query.addBindValue(profileId);
+            QVERIFY(query.exec());
+        }
+    });
+    Vehicle* vehicle = nullptr;
+    const QString suffix = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    mockLink = connectMockLinkAndWaitReady(
+        [&] { return MockLink::startMockLink(new MockConfiguration(QStringLiteral("First UI MockLink ") + suffix)); },
+        vehicle);
+    QVERIFY(mockLink);
+    VehicleProfileManager* const manager = MultiVehicleManager::instance()->vehicleProfileManager();
+    const QString name = QStringLiteral("Reassignment UI test ") + suffix;
+    QVERIFY(manager->createProfileForVehicle(vehicle, name));
+    const quint64 oldUid = vehicle->vehicleUID();
+    int profileIndex = -1;
+    const QVariantList profiles = manager->profiles();
+    for (int i = 0; i < profiles.size(); ++i) {
+        if (profiles[i].toMap().value(QStringLiteral("name")).toString() == name) {
+            profileIndex = i;
+            profileId = profiles[i].toMap().value(QStringLiteral("id")).toString();
+            break;
+        }
+    }
+    QVERIFY(profileIndex >= 0);
+
+    disconnectMockLink(mockLink);
+    mockLink = connectMockLinkAndWaitReady(
+        [&] { return MockLink::startMockLink(new MockConfiguration(QStringLiteral("Second UI MockLink ") + suffix)); },
+        vehicle);
+    QVERIFY(mockLink);
+    QVERIFY(vehicle->vehicleUID() != oldUid);
+
+    QVERIFY(clickButton(QStringLiteral("toolbar_mainStatusIndicator")));
+    QQuickItem* const combo =
+        findVisibleItem(_rootItem, QStringLiteral("mainStatusVehicleProfileCombo"), TestTimeout::mediumMs());
+    QVERIFY(combo);
+    QVERIFY(combo->setProperty("currentIndex", profileIndex));
+    QVERIFY(clickButton(QStringLiteral("mainStatusVehicleProfileAssignButton")));
+    QVERIFY(waitForDialog(QStringLiteral("Reassign Vehicle Profile"), TestTimeout::mediumMs()));
+    QVERIFY(rejectDialog());
+    QCOMPARE(manager->findProfileForIdentity(oldUid, {}).value(QStringLiteral("status")).toString(),
+             QStringLiteral("matched"));
+
+    QVERIFY(clickButton(QStringLiteral("mainStatusVehicleProfileAssignButton")));
+    QVERIFY(waitForDialog(QStringLiteral("Reassign Vehicle Profile"), TestTimeout::mediumMs()));
+    QVERIFY(acceptDialog());
+    QCOMPARE(manager->infoForVehicle(vehicle).value(QStringLiteral("profileName")).toString(), name);
+    QCOMPARE(manager->findProfileForIdentity(oldUid, {}).value(QStringLiteral("status")).toString(),
+             QStringLiteral("unassigned"));
+}
 
 // ---------------------------------------------------------------------------
 // _exerciseIndicator
