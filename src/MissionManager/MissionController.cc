@@ -113,18 +113,8 @@ void MissionController::_newMissionItemsAvailableFromVehicle(bool removeAllReque
 {
     qCDebug(MissionControllerLog) << "_newMissionItemsAvailableFromVehicle flyView:count" << _flyView << _missionManager->missionItems().count();
 
-    // Fly view always reloads on _loadComplete
-    // Plan view only reloads if:
-    //  - Load was specifically requested
-    //  - There is no current Plan
-    if (_flyView || removeAllRequested || _itemsRequested || isEmpty()) {
-        // Fly Mode (accept if):
-        //      - Always accepts new items from the vehicle so Fly view is kept up to date
-        // Edit Mode (accept if):
-        //      - Remove all was requested from Fly view (clear mission on flight end)
-        //      - A load from vehicle was manually requested
-        //      - The initial automatic load from a vehicle completed and the current editor is empty
-
+    Q_UNUSED(removeAllRequested);
+    if (_flyView || _itemsRequested) {
         _setupNewVisualItems();
 
         const QList<MissionItem*>& newMissionItems = _missionManager->missionItems();
@@ -134,7 +124,7 @@ void MissionController::_newMissionItemsAvailableFromVehicle(bool removeAllReque
         if (_controllerVehicle->firmwarePlugin()->sendHomePositionToVehicle() && newMissionItems.count() != 0) {
             // First item is fake home position
             MissionItem* fakeHomeItem = newMissionItems[0];
-            if (fakeHomeItem->coordinate().latitude() != 0 || fakeHomeItem->coordinate().longitude() != 0) {
+            if (!_settingsItem->homePositionFromVehicle() && (fakeHomeItem->coordinate().latitude() != 0 || fakeHomeItem->coordinate().longitude() != 0)) {
                 _settingsItem->setCoordinate(fakeHomeItem->coordinate());
             }
             i = 1;
@@ -664,6 +654,9 @@ bool MissionController::_loadJsonMissionFileV2(const QJsonObject& json, QmlObjec
         return false;
     }
     MissionSettingsItem* settingsItem = new MissionSettingsItem(_masterController, _flyView);
+    const bool restoreVehicleHome = settingsItem->homePositionFromVehicle();
+    const QGeoCoordinate vehicleHome = settingsItem->coordinate();
+    // Takeoff loading determines whether it shares the home saved in the file.
     settingsItem->setCoordinate(homeCoordinate);
     visualItems->insert(0, settingsItem);
     qCDebug(MissionControllerLog) << "plannedHomePosition" << homeCoordinate;
@@ -760,6 +753,9 @@ bool MissionController::_loadJsonMissionFileV2(const QJsonObject& json, QmlObjec
         }
     }
 
+    if (restoreVehicleHome) {
+        settingsItem->setCoordinate(vehicleHome);
+    }
     return true;
 }
 
@@ -786,6 +782,8 @@ bool MissionController::_loadTextMissionFile(QTextStream& stream, QmlObjectListM
 
     if (versionOk) {
         MissionSettingsItem* settingsItem = _addMissionSettings(visualItems);
+        const bool restoreVehicleHome = settingsItem->homePositionFromVehicle();
+        const QGeoCoordinate vehicleHome = settingsItem->coordinate();
 
         while (!stream.atEnd()) {
             SimpleMissionItem* item = new SimpleMissionItem(_masterController, _flyView, true /* forLoad */);
@@ -806,6 +804,9 @@ bool MissionController::_loadTextMissionFile(QTextStream& stream, QmlObjectListM
                 errorString = tr("The mission file is corrupted.");
                 return false;
             }
+        }
+        if (restoreVehicleHome) {
+            settingsItem->setCoordinate(vehicleHome);
         }
     } else {
         errorString = tr("The mission file is not compatible with this version of %1.").arg(QCoreApplication::applicationName());
@@ -1534,6 +1535,7 @@ void MissionController::_initAllVisualItems(void)
     connect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::_recalcMissionFlightStatus);
     connect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::plannedHomePositionChanged);
     connect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::homePositionSetChanged);
+    connect(_settingsItem, &MissionSettingsItem::homePositionFromVehicleChanged, this, &MissionController::homePositionFromVehicleChanged);
 
     for (int i = 0; i < _visualItems->count(); i++) {
         VisualMissionItem* item = qobject_cast<VisualMissionItem*>(_visualItems->get(i));
@@ -1554,6 +1556,7 @@ void MissionController::_initAllVisualItems(void)
     emit containsItemsChanged();
     emit plannedHomePositionChanged(plannedHomePosition());
     emit homePositionSetChanged();
+    emit homePositionFromVehicleChanged();
 
     if (!_flyView) {
         setCurrentPlanViewSeqNum(0, true);
@@ -1567,6 +1570,7 @@ void MissionController::_deinitAllVisualItems(void)
     disconnect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::_recalcMissionFlightStatus);
     disconnect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::plannedHomePositionChanged);
     disconnect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::homePositionSetChanged);
+    disconnect(_settingsItem, &MissionSettingsItem::homePositionFromVehicleChanged, this, &MissionController::homePositionFromVehicleChanged);
 
     for (int i = 0; i < _visualItems->count(); i++) {
         _deinitVisualItem(qobject_cast<VisualMissionItem*>(_visualItems->get(i)));
@@ -1641,6 +1645,7 @@ void MissionController::_itemCommandChanged(void)
 
 void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
 {
+    _itemsRequested = false;
     if (_managerVehicle) {
         _missionManager->disconnect(this);
         _managerVehicle->disconnect(this);
@@ -1878,9 +1883,14 @@ bool MissionController::homePositionSet(void) const
     return _settingsItem && _settingsItem->coordinate().isValid();
 }
 
+bool MissionController::homePositionFromVehicle(void) const
+{
+    return _settingsItem && _settingsItem->homePositionFromVehicle();
+}
+
 void MissionController::setHomePosition(QGeoCoordinate coordinate)
 {
-    if (_settingsItem) {
+    if (_settingsItem && !_settingsItem->homePositionFromVehicle()) {
         _settingsItem->setCoordinate(coordinate);
         // MissionSettingsItem::setCoordinate is also used while loading, so it does not mark the plan as changed. A
         // plan with only its home position has nothing to save yet, while one with only a fence or rally points
@@ -1970,10 +1980,10 @@ void MissionController::_managerSendComplete(bool error)
 
 void MissionController::_managerRemoveAllComplete(bool error)
 {
-    if (!error) {
-        // Remove all from vehicle so we always update
+    if (!error && (_flyView || _itemsRequested)) {
         showPlanFromManagerVehicle();
     }
+    _itemsRequested = false;
 }
 
 bool MissionController::_isROIBeginItem(SimpleMissionItem* simpleItem)
@@ -2181,6 +2191,10 @@ void MissionController::repositionMission(const QGeoCoordinate& newHome, bool re
             continue;
         }
 
+        if (item == _settingsItem && homePositionFromVehicle()) {
+            continue;
+        }
+
         if ((!repositionTakeoffItems && item->isTakeoffItem()) || (!repositionLandingItems && item->isLandCommand())) {
             continue;
         }
@@ -2213,6 +2227,10 @@ void MissionController::offsetMission(double eastMeters, double northMeters, dou
         for (int i = 0; i < _visualItems->count(); ++i) {
             auto* item = qobject_cast<VisualMissionItem*>(_visualItems->get(i));
             if (!item || !item->specifiesCoordinate() || item->isStandaloneCoordinate()) {
+                continue;
+            }
+
+            if (item == _settingsItem && homePositionFromVehicle()) {
                 continue;
             }
 

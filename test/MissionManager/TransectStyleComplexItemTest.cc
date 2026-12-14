@@ -154,6 +154,30 @@ void TransectStyleComplexItemTest::_testAltitudes()
     }
 }
 
+void TransectStyleComplexItemTest::_testStaleTerrainAnswerIsIgnored()
+{
+    _transectStyleItem->cameraCalc()->setDistanceMode(QGroundControlQmlGlobal::AltitudeFrameCalcAboveTerrain);
+    _transectStyleItem->adjustSurveyAreaPolygon();
+    _transectStyleItem->terrainAnswerFailed();
+    QCOMPARE(_transectStyleItem->readyForSaveState(), VisualMissionItem::NotReadyForSaveTerrain);
+
+    const TerrainPathHeights::Segment segmentHeights{.heights = {10.0, 10.0}};
+    _transectStyleItem->terrainAnswerArrived({segmentHeights, segmentHeights, segmentHeights});
+    QCOMPARE(_transectStyleItem->readyForSaveState(), VisualMissionItem::NotReadyForSaveTerrain);
+
+    _transectStyleItem->cameraCalc()->setDistanceMode(QGroundControlQmlGlobal::AltitudeFrameTerrain);
+    _transectStyleItem->adjustSurveyAreaPolygon();
+    _transectStyleItem->terrainAnswerArrived({segmentHeights});
+    QVERIFY(qIsNaN(_transectStyleItem->amslEntryAlt()));
+
+    _transectStyleItem->cameraCalc()->setDistanceMode(QGroundControlQmlGlobal::AltitudeFrameCalcAboveTerrain);
+    _transectStyleItem->surveyAreaPolygon()->clear();
+    _transectStyleItem->terrainAnswerFailed();
+    QCOMPARE(_transectStyleItem->_transectCount(), 0);
+    _transectStyleItem->terrainAnswerArrived({segmentHeights});
+    QCOMPARE(_transectStyleItem->terrainSegmentCount(), 0);
+}
+
 void TransectStyleComplexItemTest::_amslAltitudeIsUnknownWithoutTerrainHeights_data()
 {
     QTest::addColumn<int>("distanceMode");

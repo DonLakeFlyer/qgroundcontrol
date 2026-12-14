@@ -9,6 +9,12 @@ class PlanMasterControllerTest : public VehicleTest
     Q_OBJECT
 
 private slots:
+    void _testKeptPlanFollowsCurrentVehicleHome_data();
+    void _testKeptPlanFollowsCurrentVehicleHome();
+    void _testInitialDownloadPreservesEdits_data();
+    void _testInitialDownloadPreservesEdits();
+    void _testKeptPlanRemainsUnchangedAfterSave_data();
+    void _testKeptPlanRemainsUnchangedAfterSave();
     void init() final;
     void cleanup() final;
 
@@ -18,6 +24,9 @@ private slots:
     void _testTakeoffTextFileLoad_data();
     void _testTakeoffTextFileLoad();
     void _testActiveVehicleChanged();
+    void _testEmptyPlanLoadsVehicleOnce_data();
+    void _testEmptyPlanLoadsVehicleOnce();
+    void _testEditsDuringBackgroundTransferAreDirty();
     void _testDirtyFlagsMatrix_data();
     void _testDirtyFlagsMatrix();
 

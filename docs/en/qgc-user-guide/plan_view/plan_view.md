@@ -98,6 +98,9 @@ File operations are located in the **Plan Toolbar** at the top of the view:
   - _Save as KML_ — Export the plan as a KML file.
   - _Download_ — Download the current plan from the vehicle (only available when connected).
 
+When a vehicle connects, its plan is loaded automatically only if the editor is empty and has no unsaved changes.
+Otherwise the current plan is kept, including when the vehicle changes or disconnects. Use _Download_ to replace it with the vehicle's plan.
+
 ::: info
 Before you fly a mission you must upload it to the vehicle.
 :::

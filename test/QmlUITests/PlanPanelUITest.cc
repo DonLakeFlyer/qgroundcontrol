@@ -11,6 +11,7 @@
 #include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QScopeGuard>
 #include <QtCore/QSize>
 #include <QtCore/QTemporaryDir>
@@ -456,6 +457,26 @@ void PlanPanelUITest::_testEmptyPlanStartsOnPlanTab()
     QCOMPARE(_missionController()->visualItems()->count(), itemCount);
     QCOMPARE(_currentTab(), QStringLiteral("plan"));
     QVERIFY(restoreValidValue(homeAltitude, validHomeAltitude));
+
+    Vehicle* const vehicle = _planMasterController()->managerVehicle();
+    QGeoCoordinate vehicleHome = _missionController()->plannedHomePosition();
+    vehicleHome.setAltitude(488.0);
+    vehicle->_setHomePosition(vehicleHome);
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("Failed to connect to pressure backend")));
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("Error Initializing Pressure Sensor")));
+    vehicle->_setUnderway(true);
+    QVERIFY(QMetaObject::invokeMethod(settingsItem, "_terrainHeightsReceived", Q_ARG(TerrainHeights, TerrainHeights())));
+    QVERIFY(settingsItem->property("terrainQueryFailed").toBool());
+    verifyVisibility(QStringLiteral("planPanel_homeAltitude"), false, QStringLiteral("vehicle home altitude is not editable"));
+    QObject* const altitudeFact = settingsItem->property("plannedHomePositionAltitude").value<QObject*>();
+    QVERIFY(altitudeFact);
+    QCOMPARE(altitudeFact->property("rawValue").toDouble(), 488.0);
+    QQuickItem* const homeStatus = findVisibleItem(_rootItem, QLatin1String(kHomeStatus), 0);
+    QVERIFY(homeStatus);
+    const QString altitude = altitudeFact->property("valueString").toString();
+    QVERIFY(!altitude.isEmpty());
+    QVERIFY(homeStatus->property("text").toString().contains(altitude));
+    vehicle->_setUnderway(false);
 
     // Choosing no template starts manual mission editing
     QVERIFY2(clickButton(QStringLiteral("planCreator_No Template")), "Failed to click No Template");

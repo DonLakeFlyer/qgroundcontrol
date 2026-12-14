@@ -1,6 +1,10 @@
 #include "MissionSettingsTest.h"
 
+#include <QtTest/QSignalSpy>
+
 #include "MissionSettingsItem.h"
+#include "PlanMasterController.h"
+#include "Vehicle.h"
 
 void MissionSettingsTest::init()
 {
@@ -38,6 +42,33 @@ void MissionSettingsTest::_testSpeedSectionDirty()
     // Clearing the dirty bit from the item should also clear the dirty bit on the camera section
     _settingsItem->setDirty(false);
     QVERIFY(!speedSection->dirty());
+}
+
+void MissionSettingsTest::_testPlannedHomeFollowsUnderwayVehicle()
+{
+    Vehicle* const vehicle = planController()->managerVehicle();
+    QGeoCoordinate vehicleHome(47.3977, 8.5456, 488.0);
+    vehicle->_setHomePosition(vehicleHome);
+    QSignalSpy fromVehicleSpy(_settingsItem, &MissionSettingsItem::homePositionFromVehicleChanged);
+
+    QVERIFY(!_settingsItem->coordinate().isValid());
+    vehicle->_setUnderway(true);
+    QCOMPARE(_settingsItem->coordinate(), vehicleHome);
+    QCOMPARE(_settingsItem->plannedHomePositionAltitude()->rawValue().toDouble(), 488.0);
+    QVERIFY(_settingsItem->homePositionFromVehicle());
+    QCOMPARE(fromVehicleSpy.count(), 1);
+
+    emit _settingsItem->terrainAltitudeChanged(100.0);
+    QCOMPARE(_settingsItem->coordinate().altitude(), 488.0);
+
+    vehicleHome = QGeoCoordinate(47.3990, 8.5470, 495.0);
+    vehicle->_setHomePosition(vehicleHome);
+    QCOMPARE(_settingsItem->coordinate(), vehicleHome);
+
+    vehicle->_setUnderway(false);
+    QVERIFY(!_settingsItem->homePositionFromVehicle());
+    QCOMPARE(fromVehicleSpy.count(), 2);
+    QCOMPARE(_settingsItem->coordinate(), vehicleHome);
 }
 
 #include "UnitTest.h"

@@ -415,6 +415,8 @@ void TransectStyleComplexItem::_rebuildTransects(void)
         return;
     }
 
+    _terrainPathRequest.cancel();
+    _terrainPolyPathQueryTimer.stop();
     _transects.clear();
     _rgPathHeightInfo.clear();
     _rgFlightPathCoordInfo.clear();
@@ -631,8 +633,22 @@ void TransectStyleComplexItem::_polyPathTerrainData(const TerrainPathHeights& re
 {
     qCDebug(TransectStyleComplexItemLog) << "_polyPathTerrainData" << result.ok();
 
+    if (_cameraCalc.distanceMode() != QGroundControlQmlGlobal::AltitudeFrameCalcAboveTerrain) {
+        return;
+    }
+
     _rgPathHeightInfo.clear();
     emit readyForSaveStateChanged();
+
+    qsizetype segmentCount = -1;
+    for (const QList<CoordInfo_t>& transect : _transects) {
+        segmentCount += transect.count();
+    }
+    if (result.ok() && (segmentCount < 1 || result.segments.count() != segmentCount)) {
+        qCDebug(TransectStyleComplexItemLog) << "Ignoring terrain data for a different path"
+                                             << "segments:" << result.segments.count() << "expected:" << segmentCount;
+        return;
+    }
 
     if (result.ok()) {
         // Now that we have terrain data we can adjust

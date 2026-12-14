@@ -24,6 +24,7 @@ private slots:
     void _testRebuildTransects();
     void _testDistanceSignalling();
     void _testAltitudes();
+    void _testStaleTerrainAnswerIsIgnored();
     void _amslAltitudeIsUnknownWithoutTerrainHeights_data();
     void _amslAltitudeIsUnknownWithoutTerrainHeights();
     void _boundingCubeHoldsTransects_data();
@@ -42,6 +43,12 @@ public:
     TestTransectStyleItem(PlanMasterController* masterController);
 
     void adjustSurveyAreaPolygon();
+    void terrainAnswerArrived(const QList<TerrainPathHeights::Segment>& segmentHeights)
+    {
+        _polyPathTerrainData(TerrainPathHeights{.status = TerrainStatus::Ok, .segments = segmentHeights});
+    }
+    void terrainAnswerFailed() { _polyPathTerrainData(TerrainPathHeights{.status = TerrainStatus::Unavailable}); }
+    qsizetype terrainSegmentCount() const { return _rgPathHeightInfo.count(); }
 
     // Overrides from ComplexMissionItem
     QString patternName() const final { return QString(); }

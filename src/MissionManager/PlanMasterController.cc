@@ -63,6 +63,10 @@ void PlanMasterController::_commonInit(void)
     connect(&_missionController, &MissionController::syncInProgressChanged, this, &PlanMasterController::syncInProgressChanged);
     connect(&_geoFenceController, &GeoFenceController::syncInProgressChanged, this, &PlanMasterController::syncInProgressChanged);
     connect(&_rallyPointController, &RallyPointController::syncInProgressChanged, this, &PlanMasterController::syncInProgressChanged);
+    // Managers clear in-progress before publishing their completed data.
+    connect(this, &PlanMasterController::syncInProgressChanged, this, [this]() {
+        _initialPlanRequestCompleteChanged(_managerVehicle->initialPlanRequestComplete());
+    }, Qt::QueuedConnection);
 
     // Offline vehicle can change firmware/vehicle type
     connect(_controllerVehicle, &Vehicle::vehicleTypeChanged, this, &PlanMasterController::_updatePlanCreatorsList);
@@ -98,6 +102,10 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
         // We are already setup for this vehicle
         return;
     }
+
+    // Rebinding can move a home-linked takeoff and dirty the old plan.
+    const bool previousPlanDirtyForSave = hasUnsavedChanges();
+    const bool loadEmptyPlan = !_flyView && activeVehicle && isEmpty() && !previousPlanDirtyForSave;
 
     qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged" << activeVehicle;
 
@@ -138,6 +146,9 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
     }
 
     _offline = newOffline;
+    if (loadEmptyPlan) {
+        _loadSequence = SyncSequence::InitialPlanLoad;
+    }
     emit offlineChanged(offline());
     emit managerVehicleChanged(_managerVehicle);
 
@@ -153,40 +164,13 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
             _showPlanFromManagerVehicle();
         }
     } else {
-        // We are in the Plan view.
-        if (containsItems()) {
-            // We have a plan which is from a different vehicle than the new active vehicle. By definition this plan requires and upload.
+        if (!isEmpty() || previousPlanDirtyForSave) {
             _setDirtyForUpload(true);
-
-            // The plan view has a stale plan in it
-            if (dirtyForSave()) {
-                // Plan is dirty, the user must decide what to do in all cases
-                qCDebug(PlanMasterControllerLog)
-                    << "_activeVehicleChanged: Plan View - Previous dirty plan exists, no new active vehicle, sending promptForPlanUsageOnVehicleChange signal";
-                emit promptForPlanUsageOnVehicleChange();
-            } else {
-                // Plan is not dirty
-                if (newOffline) {
-                    // The active vehicle went away with no new active vehicle
-                    qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, no new active vehicle, clear stale plan";
-                    removeAll();
-                } else {
-                    // We are transitioning from one active vehicle to another. Show the plan from the new vehicle.
-                    qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, new active vehicle, loading from new manager vehicle";
-                    _showPlanFromManagerVehicle();
-                }
+            if (previousPlanDirtyForSave) {
+                _setDirtyForSave(true);
             }
-        } else {
-            // There is no previous Plan in the view
-            _setDirtyStates(false, false);
-            if (newOffline) {
-                // Nothing special to do in this case
-                qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - No previous plan, no longer connected to vehicle, nothing to do";
-            } else {
-                // Just show the plan from the new vehicle
-                qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - No previous plan, new active vehicle, loading from new manager vehicle";
-                _showPlanFromManagerVehicle();
-            }
+        } else if (loadEmptyPlan) {
+            _initialPlanRequestCompleteChanged(_managerVehicle->initialPlanRequestComplete());
         }
     }
 
@@ -375,6 +359,9 @@ void PlanMasterController::loadFromFile(const QString& filename)
     }
 
     if (success) {
+        if (initialPlanLoadPending()) {
+            _loadSequence = SyncSequence::Idle;
+        }
         _currentPlanFile = QString::asprintf("%s/%s.%s", fileInfo.path().toLocal8Bit().data(), fileInfo.completeBaseName().toLocal8Bit().data(), AppSettings::planFileExtension);
         emit currentPlanFileChanged();
         _setDirtyStates(false /* dirtyForSave */, true /* dirtyForUpload */);
@@ -478,6 +465,9 @@ bool PlanMasterController::saveToFile(const QString& filename)
             QGC::showAppMessage(tr("Plan save error %1 : %2").arg(filename).arg(file.errorString()));
             return false;
         }
+        if (initialPlanLoadPending()) {
+            _loadSequence = SyncSequence::Idle;
+        }
         if (_currentPlanFile != planFilename) {
             _currentPlanFile = planFilename;
             emit currentPlanFileChanged();
@@ -514,6 +504,9 @@ void PlanMasterController::saveToKml(const QString& filename)
 
 void PlanMasterController::removeAll(void)
 {
+    if (initialPlanLoadPending()) {
+        _loadSequence = SyncSequence::Idle;
+    }
     _suppressOverallDirtyUpdate = true;
     _missionController.removeAll();
     _geoFenceController.removeAll();
@@ -617,7 +610,6 @@ void PlanMasterController::sendPlanToVehicle(Vehicle* vehicle, const QString& fi
 void PlanMasterController::_showPlanFromManagerVehicle(void)
 {
     if (!_managerVehicle->initialPlanRequestComplete()) {
-        // The sub-controllers pick up the editor contents as the initial download arrives
         _loadSequence = SyncSequence::InitialPlanLoad;
         return;
     }
@@ -637,13 +629,17 @@ void PlanMasterController::_showPlanFromManagerVehicle(void)
 
 void PlanMasterController::_initialPlanRequestCompleteChanged(bool initialPlanRequestComplete)
 {
-    if (!initialPlanRequestComplete || _loadSequence != SyncSequence::InitialPlanLoad) {
+    if (!initialPlanRequestComplete || _loadSequence != SyncSequence::InitialPlanLoad || syncInProgress()) {
         return;
     }
     _loadSequence = SyncSequence::Idle;
+    if (!_flyView && (!isEmpty() || hasUnsavedChanges())) {
+        if (hasUnsavedChanges()) {
+            _setDirtyForSave(true);
+        }
+        return;
+    }
     qCDebug(PlanMasterControllerLog) << "_initialPlanRequestCompleteChanged: initial download complete";
-    // Import the manager data into the editor (non-empty sub-controllers reject the automatic
-    // manager updates during download) and scrub dirty/file association.
     _showPlanFromManagerVehicle();
 }
 
@@ -659,14 +655,20 @@ bool PlanMasterController::isEmpty(void) const
 
 void PlanMasterController::_updateOverallDirty(void)
 {
-    if (syncInProgress() || _suppressOverallDirtyUpdate) {
+    const bool explicitTransfer = (_loadSequence != SyncSequence::Idle && _loadSequence != SyncSequence::InitialPlanLoad) ||
+        _sendSequence != SyncSequence::Idle;
+    if (_suppressOverallDirtyUpdate || (syncInProgress() && (_flyView || explicitTransfer))) {
         return;
     }
 
-    const bool saveDirty = _missionController.dirty() || _geoFenceController.dirty() || _rallyPointController.dirty();
-    if (saveDirty) {
+    if (_elementControllersDirty()) {
         _setDirtyForSave(true);
     }
+}
+
+bool PlanMasterController::_elementControllersDirty(void) const
+{
+    return _missionController.dirty() || _geoFenceController.dirty() || _rallyPointController.dirty();
 }
 
 void PlanMasterController::_setDirtyForSave(bool dirtyForSave)
@@ -774,19 +776,6 @@ int PlanMasterController::readyForSaveState(void) const
     }
 
     return VisualMissionItem::ReadyForSave;
-}
-
-void PlanMasterController::showPlanFromManagerVehicle(void)
-{
-    if (offline()) {
-        // There is no new vehicle so clear any previous plan
-        qCDebug(PlanMasterControllerLog) << "showPlanFromManagerVehicle: Plan View - No new vehicle, clear any previous plan";
-        removeAll();
-    } else {
-        // We have a new active vehicle, show the plan from that
-        qCDebug(PlanMasterControllerLog) << "showPlanFromManagerVehicle: Plan View - New vehicle available, show plan from new manager vehicle";
-        _showPlanFromManagerVehicle();
-    }
 }
 
 void PlanMasterController::setUserSelectedManualCreation(bool userSelectedManualCreation)

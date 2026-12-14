@@ -73,9 +73,6 @@ public:
     /// a nightmare of circular header dependency problems.
     Q_INVOKABLE int readyForSaveState(void) const;
 
-    /// Replaces any current plan with the plan from the manager vehicle even if offline.
-    Q_INVOKABLE void showPlanFromManagerVehicle(void);
-
     /// Sends a plan to the specified file
     ///     @param[in] vehicle Vehicle we are sending a plan to
     ///     @param[in] filename Plan file to load
@@ -99,7 +96,9 @@ public:
     bool containsItems(void) const;
     bool showCreateFromTemplate(void) const { return !containsItems() && !_userSelectedManualCreation; }
     bool syncInProgress(void) const;
+    bool initialPlanLoadPending(void) const { return _loadSequence == SyncSequence::InitialPlanLoad; }
     bool dirtyForSave(void) const { return _dirtyForSave; }
+    bool hasUnsavedChanges(void) const { return _dirtyForSave || _elementControllersDirty(); }
     bool dirtyForUpload(void) const { return _dirtyForUpload; }
     QString fileExtension(void) const;
     QString kmlFileExtension(void) const;
@@ -135,7 +134,6 @@ signals:
     void currentPlanFileChanged(void);
     void planCreatorsChanged(QmlObjectListModel* planCreators);
     void managerVehicleChanged(Vehicle* managerVehicle);
-    void promptForPlanUsageOnVehicleChange(void);
     void userSelectedManualCreationChanged();
 
 private slots:
@@ -171,6 +169,7 @@ private:
     void _setDirtyForSave(bool dirtyForSave);
     void _setDirtyForUpload(bool dirtyForUpload);
     void _setDirtyStates(bool dirtyForSave, bool dirtyForUpload);
+    bool _elementControllersDirty(void) const;
     void _clearElementDirtyStates();
     void _clearCurrentPlanFile();
     bool _loadPlanJson(const QByteArray& bytes, QString& errorString);

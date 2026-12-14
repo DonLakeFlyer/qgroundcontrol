@@ -392,6 +392,161 @@ void MissionControllerTest::_testInsertValidityHomePositionGating()
     QCOMPARE(boolProperty("flyThroughCommandsAllowed"), true);
 }
 
+void MissionControllerTest::_testHomePositionFromUnderwayVehicleIsNotMovable()
+{
+    _initForFirmwareType(MAV_AUTOPILOT_PX4);
+
+    Vehicle* const vehicle = _masterController->managerVehicle();
+    QGeoCoordinate vehicleHome(47.3977, 8.5456, 488.0);
+    vehicle->_setHomePosition(vehicleHome);
+    const QGeoCoordinate plannedHome = vehicleHome.atDistanceAndAzimuth(200.0, 180.0);
+    _missionController->setHomePosition(plannedHome);
+
+    auto* const takeoffItem = qobject_cast<TakeoffMissionItem*>(_missionController->insertTakeoffItem(plannedHome, 1));
+    QVERIFY(takeoffItem);
+    QVERIFY(takeoffItem->launchTakeoffAtSameLocation());
+
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("Failed to connect to pressure backend")));
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("Error Initializing Pressure Sensor")));
+    vehicle->_setUnderway(true);
+
+    QVERIFY(_missionController->property("homePositionFromVehicle").toBool());
+    QCOMPARE(_missionController->plannedHomePosition(), vehicleHome);
+    QCOMPARE_COORDS(takeoffItem->coordinate(), vehicleHome, kCoordToleranceMeters);
+
+    _missionController->setHomePosition(Coord::zurich());
+    QCOMPARE(_missionController->plannedHomePosition(), vehicleHome);
+
+    const QGeoCoordinate waypoint = vehicleHome.atDistanceAndAzimuth(100.0, 90.0);
+    auto* const waypointItem = qobject_cast<SimpleMissionItem*>(_missionController->insertSimpleMissionItem(waypoint, -1));
+    QVERIFY(waypointItem);
+
+    const QGeoCoordinate movedHome = vehicleHome.atDistanceAndAzimuth(300.0, 45.0);
+    const QGeoCoordinate expectedWaypoint = movedHome.atDistanceAndAzimuth(vehicleHome.distanceTo(waypoint), vehicleHome.azimuthTo(waypoint));
+    _missionController->repositionMission(movedHome, true, true);
+    QCOMPARE(_missionController->plannedHomePosition(), vehicleHome);
+    QCOMPARE_COORDS(waypointItem->coordinate(), expectedWaypoint, kCoordToleranceMeters);
+
+    const QGeoCoordinate offsetWaypoint = expectedWaypoint.atDistanceAndAzimuth(25.0, 90.0);
+    _missionController->offsetMission(25.0, 0.0, 0.0, true, true);
+    QCOMPARE(_missionController->plannedHomePosition(), vehicleHome);
+    QCOMPARE_COORDS(waypointItem->coordinate(), offsetWaypoint, kCoordToleranceMeters);
+
+    takeoffItem->setCoordinate(movedHome);
+    QCOMPARE_COORDS(takeoffItem->coordinate(), vehicleHome, kCoordToleranceMeters);
+    QCOMPARE(_missionController->plannedHomePosition(), vehicleHome);
+    QVERIFY(takeoffItem->setProperty("launchCoordinate", QVariant::fromValue(movedHome)));
+    QCOMPARE(_missionController->plannedHomePosition(), vehicleHome);
+
+    QVERIFY(takeoffItem->setProperty("launchTakeoffAtSameLocation", false));
+    takeoffItem->setCoordinate(movedHome);
+    QCOMPARE_COORDS(takeoffItem->coordinate(), movedHome, kCoordToleranceMeters);
+    QVERIFY(takeoffItem->setProperty("launchTakeoffAtSameLocation", true));
+    QCOMPARE_COORDS(takeoffItem->coordinate(), vehicleHome, kCoordToleranceMeters);
+    QCOMPARE(_missionController->plannedHomePosition(), vehicleHome);
+
+    vehicle->_setUnderway(false);
+    QVERIFY(!_missionController->property("homePositionFromVehicle").toBool());
+    _missionController->setHomePosition(Coord::zurich());
+    QCOMPARE(_missionController->plannedHomePosition(), Coord::zurich());
+}
+
+void MissionControllerTest::_testPlanLoadKeepsUnderwayVehicleHome_data()
+{
+    QTest::addColumn<bool>("sameLocation");
+    QTest::addColumn<bool>("textFile");
+
+    QTest::newRow("plan, takeoff at saved home") << true << false;
+    QTest::newRow("plan, takeoff away from saved home") << false << false;
+    QTest::newRow("waypoints, takeoff at saved home") << true << true;
+    QTest::newRow("waypoints, takeoff away from saved home") << false << true;
+}
+
+void MissionControllerTest::_testPlanLoadKeepsUnderwayVehicleHome()
+{
+    QFETCH(bool, sameLocation);
+    QFETCH(bool, textFile);
+
+    _initForVehicleType(MAV_AUTOPILOT_PX4, MAV_TYPE_QUADROTOR);
+    _missionController->setHomePosition(Coord::zurich());
+    auto* const takeoff = qobject_cast<TakeoffMissionItem*>(_missionController->insertTakeoffItem(Coord::zurich(), 1));
+    QVERIFY(takeoff);
+    QVERIFY(takeoff->specifiesCoordinate());
+    if (!sameLocation) {
+        QVERIFY(takeoff->setProperty("launchTakeoffAtSameLocation", false));
+        takeoff->setCoordinate(Coord::zurich().atDistanceAndAzimuth(200.0, 0.0));
+    }
+    const QGeoCoordinate savedTakeoff = takeoff->coordinate();
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString planFile = tempDir.filePath(textFile ? QStringLiteral("saved_home.waypoints") : QStringLiteral("saved_home.plan"));
+    if (textFile) {
+        QFile file(planFile);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream stream(&file);
+        stream.setRealNumberPrecision(12);
+        stream << "QGC WPL 110\n"
+               << "0\t1\t0\t16\t0\t0\t0\t0\t" << Coord::zurich().latitude() << '\t' << Coord::zurich().longitude() << "\t408\t1\n"
+               << "1\t0\t3\t22\t0\t0\t0\t0\t" << savedTakeoff.latitude() << '\t' << savedTakeoff.longitude() << "\t50\t1\n";
+    } else {
+        QVERIFY(_masterController->saveToFile(planFile));
+    }
+
+    Vehicle* const vehicle = _masterController->managerVehicle();
+    QGeoCoordinate vehicleHome(47.5, 8.6, 488.0);
+    vehicle->_setHomePosition(vehicleHome);
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("Failed to connect to pressure backend")));
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("Error Initializing Pressure Sensor")));
+    vehicle->_setUnderway(true);
+
+    _masterController->loadFromFile(planFile);
+    QVERIFY(_missionController->property("homePositionFromVehicle").toBool());
+    QCOMPARE(_missionController->plannedHomePosition(), vehicleHome);
+    auto* const loadedTakeoff = _missionController->visualItems()->value<TakeoffMissionItem*>(1);
+    QVERIFY(loadedTakeoff);
+    QCOMPARE(loadedTakeoff->launchTakeoffAtSameLocation(), sameLocation);
+    QCOMPARE_COORDS(loadedTakeoff->coordinate(), sameLocation ? vehicleHome : savedTakeoff, kCoordToleranceMeters);
+}
+
+void MissionControllerTest::_testVehicleMissionDownloadKeepsUnderwayVehicleHome()
+{
+    if (!apmFirmwareSupported()) {
+        QSKIP("ArduPilot support not registered in this build");
+    }
+    ignoreLogMessage("FirmwarePlugin.ParameterMetaData", QtWarningMsg, QRegularExpression(QStringLiteral("Skipping invalid enum value")));
+    _initForFirmwareType(MAV_AUTOPILOT_ARDUPILOTMEGA);
+
+    auto* const oldHome = new MissionItem(_missionManager);
+    oldHome->setCommand(MAV_CMD_NAV_WAYPOINT);
+    oldHome->setSequenceNumber(0);
+    oldHome->setParam5(47.0);
+    oldHome->setParam6(8.0);
+    oldHome->setParam7(400.0);
+    auto* const waypoint = new MissionItem(_missionManager);
+    waypoint->setCommand(MAV_CMD_NAV_WAYPOINT);
+    waypoint->setSequenceNumber(1);
+    waypoint->setParam5(47.01);
+    waypoint->setParam6(8.01);
+    waypoint->setParam7(50.0);
+    QSignalSpy sendSpy(_missionManager, &MissionManager::sendComplete);
+    _missionManager->writeMissionItems({oldHome, waypoint});
+    QVERIFY_SIGNAL_WAIT(sendSpy, TestTimeout::longMs());
+    QVERIFY(!sendSpy.last().at(0).toBool());
+    QCOMPARE(_missionManager->missionItems().count(), 2);
+
+    Vehicle* const vehicle = _masterController->managerVehicle();
+    QGeoCoordinate vehicleHome(47.3977, 8.5456, 488.0);
+    vehicle->_setHomePosition(vehicleHome);
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("Failed to connect to pressure backend")));
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("Error Initializing Pressure Sensor")));
+    vehicle->_setUnderway(true);
+    emit _missionManager->newMissionItemsAvailable(true);
+
+    QVERIFY(_missionController->homePositionFromVehicle());
+    QCOMPARE(_missionController->plannedHomePosition(), vehicleHome);
+}
+
 void MissionControllerTest::_testLandToolInsertsSingleRtl_data()
 {
     QTest::addColumn<int>("vehicleClass");
