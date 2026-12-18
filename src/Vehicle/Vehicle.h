@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 
+#include <QtCore/QByteArray>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QObject>
@@ -689,6 +690,8 @@ public:
 
     QString gitHash() const { return _gitHash; }
     quint64 vehicleUID() const { return _uid; }
+
+    QByteArray vehicleUID2() const { return _uid2; }
     QString vehicleUIDStr();
 
     bool soloFirmware() const { return _soloFirmware; }
@@ -1060,6 +1063,7 @@ private:
 
     QString _gitHash;
     quint64 _uid = 0;
+    QByteArray _uid2;
 
     uint64_t _mavlinkSentCount = 0;
     uint64_t _mavlinkReceivedCount = 0;

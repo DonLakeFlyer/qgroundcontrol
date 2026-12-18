@@ -6,6 +6,7 @@
 #include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QScopeGuard>
+#include <QtCore/QUuid>
 #include <QtCore/QVariant>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
@@ -22,6 +23,7 @@
 #include "QGCPalette.h"
 #include "SettingsManager.h"
 #include "Vehicle.h"
+#include "VehicleProfileManager.h"
 
 UT_REGISTER_TEST(ToolbarIndicatorUITest, TestLabel::Integration)
 
@@ -159,6 +161,74 @@ QQuickItem* findVehicleChecklistButton(QQuickItem* item)
 }
 
 }  // namespace
+
+void ToolbarIndicatorUITest::_profileReassignmentRequiresConfirmation()
+{
+    startUI();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+
+    QPointer<MockLink> mockLink;
+    const auto cleanup = qScopeGuard([&] {
+        disconnectMockLink(mockLink);
+        stopUI();
+    });
+    Vehicle* vehicle = nullptr;
+    const QString suffix = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    mockLink = connectMockLinkAndWaitReady([&] { return MockLink::startMockLink(new MockConfiguration(QStringLiteral("First UI MockLink ") + suffix)); }, vehicle);
+    QVERIFY(mockLink);
+    VehicleProfileManager* const manager = MultiVehicleManager::instance()->vehicleProfileManager();
+    const QVariantMap firstInfo = manager->infoForVehicle(vehicle);
+    QCOMPARE(firstInfo.value(QStringLiteral("status")).toString(), QStringLiteral("matched"));
+    const QString profileId = firstInfo.value(QStringLiteral("profileId")).toString();
+    const QString name = firstInfo.value(QStringLiteral("profileName")).toString();
+    const quint64 oldUid = vehicle->vehicleUID();
+
+    disconnectMockLink(mockLink);
+    // A different vehicle type, so the second MockLink reports a different autopilot identity
+    mockLink = connectMockLinkAndWaitReady(
+        [&] {
+            auto* const mockConfig = new MockConfiguration(QStringLiteral("Second UI MockLink ") + suffix);
+            mockConfig->setVehicleType(MAV_TYPE_FIXED_WING);
+            return MockLink::startMockLink(mockConfig);
+        },
+        vehicle);
+    QVERIFY(mockLink);
+    QVERIFY(vehicle->vehicleUID() != oldUid);
+
+    int profileIndex = -1;
+    const QVariantList profiles = manager->profiles();
+    for (int i = 0; i < profiles.size(); ++i) {
+        if (profiles[i].toMap().value(QStringLiteral("id")).toString() == profileId) {
+            profileIndex = i;
+            break;
+        }
+    }
+    QVERIFY(profileIndex >= 0);
+
+    QVERIFY(clickButton(QStringLiteral("toolbar_mainStatusIndicator")));
+    QQuickItem* const combo = findVisibleItem(_rootItem, QStringLiteral("mainStatusVehicleProfileCombo"), TestTimeout::mediumMs());
+    QVERIFY(combo);
+    QVERIFY(combo->setProperty("currentIndex", profileIndex));
+    QVERIFY(clickButton(QStringLiteral("mainStatusVehicleProfileAssignButton")));
+    QVERIFY(waitForDialog(QStringLiteral("Reassign Vehicle Profile"), TestTimeout::mediumMs()));
+    QVERIFY(rejectDialog());
+    QCOMPARE(manager->findProfileForIdentity(oldUid, {}).value(QStringLiteral("status")).toString(), QStringLiteral("matched"));
+
+    QVERIFY(clickButton(QStringLiteral("mainStatusVehicleProfileAssignButton")));
+    QVERIFY(waitForDialog(QStringLiteral("Reassign Vehicle Profile"), TestTimeout::mediumMs()));
+    QVERIFY(acceptDialog());
+    QCOMPARE(manager->infoForVehicle(vehicle).value(QStringLiteral("profileName")).toString(), name);
+    QCOMPARE(manager->findProfileForIdentity(oldUid, {}).value(QStringLiteral("status")).toString(), QStringLiteral("unassigned"));
+
+    const QString newName = QStringLiteral("Renamed UI test ") + suffix;
+    QQuickItem* const nameField = findVisibleItem(_rootItem, QStringLiteral("mainStatusVehicleProfileNameField"), TestTimeout::mediumMs());
+    QVERIFY(nameField);
+    QVERIFY(nameField->setProperty("text", newName));
+    QVERIFY(clickButton(QStringLiteral("mainStatusVehicleProfileRenameButton")));
+    QCOMPARE(manager->infoForVehicle(vehicle).value(QStringLiteral("profileName")).toString(), newName);
+}
 
 // ---------------------------------------------------------------------------
 // _exerciseIndicator

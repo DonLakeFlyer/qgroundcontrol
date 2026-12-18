@@ -40,6 +40,8 @@ target_sources(
         MessageIntervalManagerTest.h
         MultiVehicleManagerTest.cc
         MultiVehicleManagerTest.h
+        ProfileCameraTest.cc
+        ProfileCameraTest.h
         PX4CalibrationStatusTextTest.cc
         PX4CalibrationStatusTextTest.h
         PX4ExternalFlightModesTest.cc
@@ -86,6 +88,10 @@ target_sources(
         VehicleGPSFactGroupTest.h
         VehicleLinkManagerTest.cc
         VehicleLinkManagerTest.h
+        VehicleProfileEquipmentTest.cc
+        VehicleProfileEquipmentTest.h
+        VehicleProfileManagerTest.cc
+        VehicleProfileManagerTest.h
         VehicleReadinessTest.cc
         VehicleReadinessTest.h
         VehicleRPMFactGroupTest.cc
@@ -126,6 +132,7 @@ add_qgc_test(MAVLinkLogManagerTest LABELS Integration Vehicle)
 add_qgc_test(MavCommandQueueReentrancyTest LABELS Integration Vehicle)
 add_qgc_test(MessageIntervalManagerTest LABELS Integration Vehicle)
 add_qgc_test(MultiVehicleManagerTest LABELS Integration Vehicle)
+add_qgc_test(ProfileCameraTest LABELS Unit Vehicle)
 add_qgc_test(PX4CalibrationStatusTextTest LABELS Integration Vehicle)
 add_qgc_test(PX4ExternalFlightModesTest LABELS Unit Vehicle)
 add_qgc_test(PX4HasGripperTest LABELS Integration Vehicle)
@@ -149,6 +156,8 @@ add_qgc_test(VehicleFactGroupTest LABELS Integration Vehicle)
 add_qgc_test(VehicleFirmwareUpdateTest LABELS Integration Vehicle)
 add_qgc_test(VehicleGPSFactGroupTest LABELS Unit GPS)
 add_qgc_test(VehicleLinkManagerTest LABELS Integration Vehicle SERIAL)
+add_qgc_test(VehicleProfileEquipmentTest LABELS Integration Vehicle)
+add_qgc_test(VehicleProfileManagerTest LABELS Unit Vehicle)
 add_qgc_test(VehicleReadinessTest LABELS Unit Vehicle)
 add_qgc_test(VehicleReadinessPX4Test LABELS Integration Vehicle)
 add_qgc_test(VehicleReadinessAPMTest LABELS Integration Vehicle)

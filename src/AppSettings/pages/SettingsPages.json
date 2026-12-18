@@ -21,6 +21,11 @@
             "pageDefinition": "PlanView.SettingsUI.json"
         },
         {
+            "name": "Vehicle Profiles",
+            "qml": "VehicleProfiles.qml",
+            "icon": "qrc:/InstrumentValueIcons/drone.svg"
+        },
+        {
             "divider": true
         },
         {

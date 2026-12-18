@@ -16,9 +16,10 @@ QGC_LOGGING_CATEGORY(MockLinkCameraLog, "Comms.MockLink.MockLinkCamera")
 
 MockLinkCamera::MockLinkCamera(MockLink* mockLink, bool captureVideo, bool captureImage, bool hasModes, bool hasVideoStream, bool canCaptureImageInVideoMode,
                                bool canCaptureVideoInImageMode, bool hasBasicZoom, bool hasTrackingPoint, bool hasTrackingRectangle,
-                               MockConfiguration::CameraThermalStream thermalStream)
+                               MockConfiguration::CameraThermalStream thermalStream, uint8_t gimbalDeviceId)
     : _mockLink(mockLink)
     , _thermalStream(thermalStream)
+    , _gimbalDeviceId(gimbalDeviceId)
 {
     // Build capability flags from configuration
     uint32_t configuredFlags = 0;
@@ -619,20 +620,20 @@ void MockLinkCamera::_sendCameraInformation(uint8_t compId)
     mavlink_message_t msg{};
     (void) mavlink_msg_camera_information_pack_chan(
         _mockLink->vehicleId(), compId, _mockLink->outgoingMavlinkChannel(), &msg,
-        0,                    // time_boot_ms
+        0,                                                               // time_boot_ms
         vendorName, reinterpret_cast<const uint8_t*>(modelBA.constData()),
-        0,                    // firmware_version
-        NAN,                  // focal_length (unknown)
-        NAN,                  // sensor_size_h (unknown)
-        NAN,                  // sensor_size_v (unknown)
-        1920,                 // resolution_h
-        1080,                 // resolution_v
-        0,                    // lens_id
-        cam->capFlags,        // flags
-        0,                    // cam_definition_version
-        cameraDefinitionUri,  // cam_definition_uri
-        0,                    // gimbal_device_id
-        0);                   // flags (reserved)
+        0,                                                               // firmware_version
+        NAN,                                                             // focal_length (unknown)
+        NAN,                                                             // sensor_size_h (unknown)
+        NAN,                                                             // sensor_size_v (unknown)
+        1920,                                                            // resolution_h
+        1080,                                                            // resolution_v
+        0,                                                               // lens_id
+        cam->capFlags,                                                   // flags
+        0,                                                               // cam_definition_version
+        cameraDefinitionUri,                                             // cam_definition_uri
+        (cameraIndex == 0) ? _gimbalDeviceId : static_cast<uint8_t>(0),  // gimbal_device_id
+        0);                                                              // flags (reserved)
     _mockLink->respondWithMavlinkMessage(msg);
 
     qCDebug(MockLinkCameraLog) << "Sent CAMERA_INFORMATION for compId:" << compId << "model:" << model;

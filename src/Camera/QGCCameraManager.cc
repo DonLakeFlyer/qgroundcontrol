@@ -795,7 +795,7 @@ void QGCCameraManager::_stepStream(int direction)
     }
 }
 
-const QVariantList& QGCCameraManager::cameraList() const
+const QVariantList& QGCCameraManager::cameraList()
 {
     if (_cameraList.isEmpty()) {
         const QList<CameraMetaData*> cams = CameraMetaData::parseCameraMetaData();

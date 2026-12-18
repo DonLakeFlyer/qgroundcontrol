@@ -36,6 +36,8 @@ QGC_LOGGING_CATEGORY(MockLinkLog, "Comms.MockLink.MockLink")
 QGC_LOGGING_CATEGORY(MockLinkVerboseLog, "Comms.MockLink.MockLink:verbose")
 
 std::atomic<int> MockLink::_nextVehicleSystemId{128};
+QMutex MockLink::_claimedVehicleUIDsMutex;
+QSet<quint64> MockLink::_claimedVehicleUIDs;
 
 namespace {
 
@@ -220,17 +222,18 @@ MockLink::MockLink(SharedLinkConfigurationPtr& config, QObject* parent)
                            ? _mockConfig->systemId()
                            : (_mockConfig->incrementVehicleId() ? _nextVehicleSystemId++ : static_cast<int>(_nextVehicleSystemId)))
     // clang-format on
+    , _vehicleUID(_claimVehicleUID(_firmwareType, _vehicleType))
     , _vehicleLatitude(_defaultVehicleLatitude + ((static_cast<int>(_vehicleSystemId & 0xFF) - 128) * 0.0001))
     , _vehicleLongitude(_defaultVehicleLongitude + ((static_cast<int>(_vehicleSystemId & 0xFF) - 128) * 0.0001))
     , _boardVendorId(_mockConfig->boardVendorId())
     , _boardProductId(_mockConfig->boardProductId())
     , _missionItemHandler(new MockLinkMissionItemHandler(this))
     , _mockLinkCamera(
-          _enableCamera
-              ? new MockLinkCamera(this, _mockConfig->cameraCaptureVideo(), _mockConfig->cameraCaptureImage(), _mockConfig->cameraHasModes(), _mockConfig->cameraHasVideoStream(),
-                                   _mockConfig->cameraCanCaptureImageInVideoMode(), _mockConfig->cameraCanCaptureVideoInImageMode(), _mockConfig->cameraHasBasicZoom(),
-                                   _mockConfig->cameraHasTrackingPoint(), _mockConfig->cameraHasTrackingRectangle(), _mockConfig->cameraThermalStreamEnum())
-              : nullptr)
+          _enableCamera ? new MockLinkCamera(this, _mockConfig->cameraCaptureVideo(), _mockConfig->cameraCaptureImage(), _mockConfig->cameraHasModes(),
+                                             _mockConfig->cameraHasVideoStream(), _mockConfig->cameraCanCaptureImageInVideoMode(), _mockConfig->cameraCanCaptureVideoInImageMode(),
+                                             _mockConfig->cameraHasBasicZoom(), _mockConfig->cameraHasTrackingPoint(), _mockConfig->cameraHasTrackingRectangle(),
+                                             _mockConfig->cameraThermalStreamEnum(), _enableGimbal ? static_cast<uint8_t>(_mockConfig->gimbalDeviceId()) : static_cast<uint8_t>(0))
+                        : nullptr)
     , _mockLinkGimbal(_enableGimbal ? new MockLinkGimbal(this, _mockConfig->gimbalHasRollAxis(), _mockConfig->gimbalHasPitchAxis(), _mockConfig->gimbalHasYawAxis(),
                                                          _mockConfig->gimbalHasYawFollow(), _mockConfig->gimbalHasYawLock(), _mockConfig->gimbalHasRetract(),
                                                          _mockConfig->gimbalHasNeutral(), static_cast<uint8_t>(_mockConfig->gimbalDeviceId()))
@@ -371,6 +374,12 @@ void MockLink::disconnect()
     // Must run before the disconnected emit below: that signal can release the last
     // shared_ptr to this MockLink, so touching members afterwards is use-after-free.
     _stopVideoStreamServer();
+
+    // A disconnected link may be deleted later; free its identity now so the next link of this kind reuses it
+    {
+        const QMutexLocker locker(&_claimedVehicleUIDsMutex);
+        (void) _claimedVehicleUIDs.remove(_vehicleUID);
+    }
 
     if (_connected) {
         _connected = false;
@@ -2543,7 +2552,7 @@ void MockLink::_respondWithAutopilotVersion()
         reinterpret_cast<const uint8_t*>(&customVersion),  // middleware_custom_version,
         reinterpret_cast<const uint8_t*>(&customVersion),  // os_custom_version,
         _boardVendorId, _boardProductId,
-        0,                                                 // uid
+        _vehicleUID,                                       // uid
         0                                                  // uid2
     );
     respondWithMavlinkMessage(msg);
@@ -2796,6 +2805,24 @@ void MockLink::_sendStatusTextMessages()
     _sendChunkedStatusText(2, true /* missingChunks */);
     _sendChunkedStatusText(3, false /* missingChunks */);  // This should cause the previous incomplete chunk to spit out
     _sendChunkedStatusText(4, true /* missingChunks */);   // This should cause the timeout to fire
+}
+
+quint64 MockLink::_claimVehicleUID(MAV_AUTOPILOT firmwareType, MAV_TYPE vehicleType)
+{
+    // Same firmware and vehicle type always reports the same identity, so it lands on the same vehicle profile.
+    // Simultaneous links of one kind take the lowest free slot, and each slot is just as stable.
+    constexpr quint64 mockMarker = 0x4D4F434B00000000ULL;  // "MOCK"
+    const quint64 base = mockMarker | (static_cast<quint64>(firmwareType & 0xFF) << 24) | (static_cast<quint64>(vehicleType & 0xFF) << 16);
+
+    const QMutexLocker locker(&_claimedVehicleUIDsMutex);
+    for (quint64 slot = 0; slot <= 0xFFFF; ++slot) {
+        const quint64 uid = base | slot;
+        if (!_claimedVehicleUIDs.contains(uid)) {
+            _claimedVehicleUIDs.insert(uid);
+            return uid;
+        }
+    }
+    return base;
 }
 
 MockLink* MockLink::_startMockLink(MockConfiguration* mockConfig)

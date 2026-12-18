@@ -109,6 +109,7 @@ public:
     CapturePhotosState capturePhotosState() const override;
 
     int compID() const override { return _compID; }
+    int gimbalDeviceId() const override { return _mavlinkCameraInfo.gimbal_device_id; }
     bool isBasic() const override { return _settings.size() == 0; }
     StorageStatus storageStatus() const override { return _storageStatus; }
     QStringList activeSettings() const override;

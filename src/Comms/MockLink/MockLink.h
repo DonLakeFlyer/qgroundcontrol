@@ -522,6 +522,7 @@ private:
     static MockLink* _startMockLinkWorker(const QString& configName, MAV_AUTOPILOT firmwareType, MAV_TYPE vehicleType, MockConfiguration::Options options,
                                           MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType = MockConfiguration::VideoStreamNone);
     static MockLink* _startMockLink(MockConfiguration* mockConfig);
+    static quint64 _claimVehicleUID(MAV_AUTOPILOT firmwareType, MAV_TYPE vehicleType);
 
     void _startVideoStreamServer();
     void _stopVideoStreamServer();
@@ -549,6 +550,7 @@ private:
     const bool _sendRadioStatusEnabled = true;                     ///< Stream RADIO_STATUS at 1Hz (marks the link as a radio link)
     const bool _companionParams = _mockConfig->companionParams();  ///< Test-only: companion param component
     const quint32 _vehicleSystemId = 0;
+    const quint64 _vehicleUID = 0;
     const QGeoCoordinate _homeCoordinate = MockConfiguration::homeCoordinate(_mockConfig->homeLocationEnum());
     const double _defaultVehicleLatitude = _homeCoordinate.latitude();
     const double _defaultVehicleLongitude = _homeCoordinate.longitude();
@@ -747,6 +749,8 @@ private:
     double _adsbAngles[_numberOfVehicles]{};        ///< Array for angles of each vehicle
 
     static std::atomic<int> _nextVehicleSystemId;
+    static QMutex _claimedVehicleUIDsMutex;
+    static QSet<quint64> _claimedVehicleUIDs;  ///< Identities of the MockLinks that exist right now
 
     static constexpr const char* _failParam = "COM_FLTMODE6";
 

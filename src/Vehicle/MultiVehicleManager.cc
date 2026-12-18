@@ -14,6 +14,7 @@
 #include "SettingsManager.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
+#include "VehicleProfileManager.h"
 #ifdef Q_OS_IOS
 #include "MobileScreenMgr.h"
 #elif defined(Q_OS_ANDROID)
@@ -33,6 +34,7 @@ MultiVehicleManager::MultiVehicleManager(QObject* parent)
     , _gcsHeartbeatTimer(new QTimer(this))
     , _vehicles(new QmlObjectListModel(this))
     , _selectedVehicles(new QmlObjectListModel(this))
+    , _vehicleProfileManager(new VehicleProfileManager(QString(), this))
 {
     qCDebug(MultiVehicleManagerLog) << this;
 }
@@ -108,6 +110,7 @@ void MultiVehicleManager::_vehicleHeartbeatInfo(LinkInterface* link, quint32 veh
     }
 
     Vehicle* const vehicle = new Vehicle(link, vehicleId, componentId, (MAV_AUTOPILOT) vehicleFirmwareType, (MAV_TYPE) vehicleType, this);
+    _vehicleProfileManager->trackVehicle(vehicle);
     (void) connect(vehicle->vehicleLinkManager(), &VehicleLinkManager::allLinksRemoved, this, &MultiVehicleManager::_deleteVehiclePhase1);
     (void) connect(vehicle->parameterManager(), &ParameterManager::parametersReadyChanged, this, &MultiVehicleManager::_vehicleParametersReadyChanged);
 

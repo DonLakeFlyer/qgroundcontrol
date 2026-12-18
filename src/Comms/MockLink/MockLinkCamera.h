@@ -96,7 +96,8 @@ public:
 
     explicit MockLinkCamera(MockLink* mockLink, bool captureVideo = true, bool captureImage = true, bool hasModes = true, bool hasVideoStream = true,
                             bool canCaptureImageInVideoMode = true, bool canCaptureVideoInImageMode = false, bool hasBasicZoom = true, bool hasTrackingPoint = false,
-                            bool hasTrackingRectangle = false, MockConfiguration::CameraThermalStream thermalStream = MockConfiguration::CameraThermalStreamNone);
+                            bool hasTrackingRectangle = false, MockConfiguration::CameraThermalStream thermalStream = MockConfiguration::CameraThermalStreamNone,
+                            uint8_t gimbalDeviceId = 0);
     ~MockLinkCamera() = default;
 
     /// Send heartbeats for all simulated camera components (call from 10Hz tasks)
@@ -147,6 +148,7 @@ private:
 
     MockLink* _mockLink = nullptr;
     const MockConfiguration::CameraThermalStream _thermalStream;
+    const uint8_t _gimbalDeviceId;      ///< Reported by the first camera as the gimbal it is mounted on, 0 for none
     CameraState _cameras[kNumCameras];  ///< Simulated cameras
     /// Protects _cameras array from race conditions between:
     ///   - Main thread: _handleCameraCommand() modifying camera state on MAVLink commands

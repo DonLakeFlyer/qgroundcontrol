@@ -10,6 +10,13 @@ private slots:
     void _performTestCases_data();
     void _performTestCases();
     void _boardVendorProductId();
+    void _mockLinkIdentityFollowsVehicleKind();
+    void _reassignedProfileUsesNewIdentity_data();
+    void _reassignedProfileUsesNewIdentity();
+    void _assignmentMovesIdentityBetweenProfiles();
+    void _profileEditingLockedWhileSyncing();
+    void _systemIdFallbackMatchesProfilesWithoutHardwareId();
+    void _logReplayDoesNotUseProfiles();
     void _notCompleteUntilSequenceFinishes();
     void _progressTracking();
     void _highLatencySkipsPlanRequests();

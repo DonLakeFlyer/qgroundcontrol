@@ -24,6 +24,8 @@ target_sources(
         MessageIntervalManager.h
         MultiVehicleManager.cc
         MultiVehicleManager.h
+        ProfileCamera.cc
+        ProfileCamera.h
         RemoteIDManager.cc
         RemoteIDManager.h
         RequestMessageCoordinator.cc
@@ -42,6 +44,10 @@ target_sources(
         VehicleLinkManager.h
         VehicleObjectAvoidance.cc
         VehicleObjectAvoidance.h
+        VehicleProfileEquipment.cc
+        VehicleProfileEquipment.h
+        VehicleProfileManager.cc
+        VehicleProfileManager.h
         VehicleReadiness.cc
         VehicleReadiness.h
         VehicleSigningController.cc
@@ -52,6 +58,8 @@ target_sources(
 )
 
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+qgc_add_json_resources(json_vehicle NO_RECURSE)
 
 add_subdirectory(Actuators)
 add_subdirectory(ComponentInformation)

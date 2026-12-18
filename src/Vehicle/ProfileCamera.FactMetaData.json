@@ -1,0 +1,149 @@
+{
+    "version":      1,
+    "fileType":     "FactMetaData",
+    "QGC.MetaData.Facts":
+[
+{
+    "name":             "Label",
+    "shortDesc":        "Camera label",
+    "type":             "string",
+    "default":          ""
+},
+{
+    "name":             "Brand",
+    "shortDesc":        "Camera brand",
+    "type":             "string",
+    "default":          ""
+},
+{
+    "name":             "Model",
+    "shortDesc":        "Camera model",
+    "type":             "string",
+    "default":          ""
+},
+{
+    "name":             "CameraType",
+    "shortDesc":        "Camera type (RGB, thermal, etc.)",
+    "type":             "string",
+    "default":          ""
+},
+{
+    "name":             "CatalogName",
+    "shortDesc":        "Name of the known camera the specifications were copied from",
+    "type":             "string",
+    "default":          ""
+},
+{
+    "name":             "SensorWidth",
+    "shortDesc":        "Sensor width",
+    "type":             "double",
+    "decimalPlaces":    2,
+    "min":              0.01,
+    "units":            "mm",
+    "default":          null
+},
+{
+    "name":             "SensorHeight",
+    "shortDesc":        "Sensor height",
+    "type":             "double",
+    "decimalPlaces":    2,
+    "min":              0.01,
+    "units":            "mm",
+    "default":          null
+},
+{
+    "name":             "ImageWidth",
+    "shortDesc":        "Image width",
+    "type":             "double",
+    "decimalPlaces":    0,
+    "min":              1,
+    "units":            "px",
+    "default":          null
+},
+{
+    "name":             "ImageHeight",
+    "shortDesc":        "Image height",
+    "type":             "double",
+    "decimalPlaces":    0,
+    "min":              1,
+    "units":            "px",
+    "default":          null
+},
+{
+    "name":             "FocalLength",
+    "shortDesc":        "Planning focal length",
+    "type":             "double",
+    "decimalPlaces":    2,
+    "min":              0.01,
+    "units":            "mm",
+    "default":          null
+},
+{
+    "name":             "MinFocalLength",
+    "shortDesc":        "Minimum focal length",
+    "type":             "double",
+    "decimalPlaces":    2,
+    "min":              0.01,
+    "units":            "mm",
+    "default":          null
+},
+{
+    "name":             "MaxFocalLength",
+    "shortDesc":        "Maximum focal length",
+    "type":             "double",
+    "decimalPlaces":    2,
+    "min":              0.01,
+    "units":            "mm",
+    "default":          null
+},
+{
+    "name":             "MinPhotoInterval",
+    "shortDesc":        "Minimum photo interval",
+    "type":             "double",
+    "decimalPlaces":    1,
+    "min":              0.1,
+    "units":            "secs",
+    "default":          null
+},
+{
+    "name":             "PhotoCapture",
+    "shortDesc":        "Photo capture supported",
+    "type":             "uint8",
+    "enumStrings":      "Unknown,Yes,No",
+    "enumValues":       "0,1,2",
+    "default":          0
+},
+{
+    "name":             "DistanceTrigger",
+    "shortDesc":        "Distance trigger supported",
+    "type":             "uint8",
+    "enumStrings":      "Unknown,Yes,No",
+    "enumValues":       "0,1,2",
+    "default":          0
+},
+{
+    "name":             "VariableZoom",
+    "shortDesc":        "Variable zoom",
+    "type":             "uint8",
+    "enumStrings":      "Unknown,Yes,No",
+    "enumValues":       "0,1,2",
+    "default":          0
+},
+{
+    "name":             "Orientation",
+    "shortDesc":        "Orientation",
+    "type":             "uint8",
+    "enumStrings":      "Unknown,Landscape,Portrait",
+    "enumValues":       "0,1,2",
+    "default":          0
+},
+{
+    "name":             "OrientationFixed",
+    "shortDesc":        "Orientation fixed",
+    "type":             "uint8",
+    "enumStrings":      "Unknown,Yes,No",
+    "enumValues":       "0,1,2",
+    "default":          0
+}
+]
+}

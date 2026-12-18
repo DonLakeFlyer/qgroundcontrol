@@ -85,7 +85,8 @@ public:
     QGCVideoStreamInfo* currentStreamInstance();
     QGCVideoStreamInfo* thermalStreamInstance();
 
-    const QVariantList& cameraList() const;
+    /// The cameras QGC knows, as CameraMetaData*
+    static const QVariantList& cameraList();
 
     Vehicle* vehicle() const { return _vehicle; }
 
