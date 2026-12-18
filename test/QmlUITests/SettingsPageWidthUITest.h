@@ -17,4 +17,5 @@ public:
 private slots:
     void _testPageFitsHerelinkWidth_data();
     void _testPageFitsHerelinkWidth();
+    void _profileEquipmentCanBeEditedOffline();
 };

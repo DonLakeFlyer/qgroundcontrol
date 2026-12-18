@@ -200,6 +200,8 @@ public:
 
     virtual int compID() const = 0;
     virtual bool isBasic() const = 0;
+    /// Device ID of the gimbal the camera is mounted on (CAMERA_INFORMATION.gimbal_device_id), 0 if none or unknown
+    virtual int gimbalDeviceId() const { return 0; }
 
     virtual PhotoCaptureMode photoCaptureMode() const { return _photoCaptureMode; }
 

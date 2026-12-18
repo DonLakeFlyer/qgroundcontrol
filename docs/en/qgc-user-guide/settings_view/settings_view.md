@@ -22,6 +22,9 @@ Use the **search bar** at the top of the settings sidebar to find any setting by
 **[Plan View](plan_view.md)**
 <br>Configure Plan View defaults: mission altitude, VTOL transition distance, and landing pattern options.
 
+**Vehicle Profiles**
+<br>Create profiles online or offline and record installed cameras, gimbals, and their specifications. Select **Unknown** when equipment information is incomplete; undetected equipment is not assumed to be absent. For an assigned connected vehicle, detected cameras and gimbals can be added as suggestions and reviewed before saving. Profiles are stored locally; equipment information is not yet applied to plans.
+
 **[ADSB Server](adsb_server.md)**
 <br>Configure the ADS-B traffic tracking server connection for nearby aircraft display.
 

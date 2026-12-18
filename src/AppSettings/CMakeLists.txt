@@ -93,6 +93,7 @@ qt_add_qml_module(
         SettingsPage.qml
         TcpSettings.qml
         UdpSettings.qml
+        VehicleProfiles.qml
     NO_PLUGIN
 )
 
