@@ -92,6 +92,12 @@ qt_add_resources(
         "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/Signal80.svg"
         "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/TelemRSSI.svg"
         "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/TrackingIcon.svg"
+        "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/VehicleFixedWing.svg"
+        "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/VehicleGeneric.svg"
+        "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/VehicleMultiRotor.svg"
+        "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/VehicleRover.svg"
+        "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/VehicleSub.svg"
+        "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/VehicleVTOL.svg"
         "${CMAKE_SOURCE_DIR}/src/Toolbar/Images/Yield.svg"
 )
 
