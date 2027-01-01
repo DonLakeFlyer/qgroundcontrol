@@ -29,6 +29,7 @@ Item {
     property bool polygonInteractive: true  ///< False keeps the area display-only, for an item edited by other means
     property bool hideMapPolygon: false     ///< Hides the area, the transects and the markers while they are stale
     property real polygonBorderWidth: 1
+    property bool areaShowsTerrainCollision: true  ///< See GeoMapMissionItems.areaShowsTerrainCollision
     /// The outer ring of the area, then its holes, each a list of coordinates: drawn as the area instead of the
     /// polygon, for an area whose polygon joins its holes to the outer ring with bridges. Empty draws the polygon.
     property var areaRings: []
@@ -37,7 +38,7 @@ Item {
 
     readonly property var _mapPolygon: item.surveyAreaPolygon
     readonly property color _areaColor: Qt.alpha(QGroundControl.globalPalette.surveyPolygonInterior, 0.5)
-    readonly property color _areaAltColor: Qt.alpha(QGroundControl.globalPalette.surveyPolygonTerrainCollision, 0.5)
+    readonly property color _areaAltColor: areaShowsTerrainCollision ? Qt.alpha(QGroundControl.globalPalette.surveyPolygonTerrainCollision, 0.5) : _areaColor
     readonly property bool _currentItem: item.isCurrentItem
     // The transects are only rebuilt when a drag ends
     readonly property bool _vertexDrag: _mapPolygon.vertexDrag || hideMapPolygon

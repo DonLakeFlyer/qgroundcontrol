@@ -258,6 +258,11 @@ bool TransectStyleComplexItem::_load(const QJsonObject& complexObject, bool forP
         _visualTransectExitIndices.clear();
         _entryCoordinate = _visualTransectPoints.count() ? _visualTransectPoints.first().value<QGeoCoordinate>() : QGeoCoordinate();
         _exitCoordinate = _visualTransectPoints.count() ? _visualTransectPoints.last().value<QGeoCoordinate>() : QGeoCoordinate();
+        QList<QGeoCoordinate> transectCoordinates;
+        for (const QVariant& point : std::as_const(_visualTransectPoints)) {
+            transectCoordinates.append(point.value<QGeoCoordinate>());
+        }
+        _setBoundingCube(QGCGeoBoundingCube::around(transectCoordinates));
         _isIncomplete = false;
 
         // Load generated mission items

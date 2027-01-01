@@ -26,6 +26,7 @@ class LandingComplexItem;
 class MissionSettingsItem;
 class TakeoffMissionItem;
 class PlanViewSettings;
+class TerrainProfile;
 class KMLPlanDomDocument;
 class Vehicle;
 
@@ -41,6 +42,7 @@ class MissionController : public PlanElementController
     Q_MOC_INCLUDE("FlightPathSegment.h")
     Q_MOC_INCLUDE("VisualMissionItem.h")
     Q_MOC_INCLUDE("TakeoffMissionItem.h")
+    Q_MOC_INCLUDE("TerrainProfile.h")
     Q_MOC_INCLUDE("Vehicle.h")
 
 public:
@@ -54,6 +56,8 @@ public:
     Q_PROPERTY(QmlObjectListModel* directionArrows READ directionArrows CONSTANT)
 
     Q_PROPERTY(QmlObjectListModel*                    visualItems                          READ   visualItems                                                       NOTIFY visualItemsReset)
+    /// null in the Fly View, where the terrain under the mission isn't asked for
+    Q_PROPERTY(TerrainProfile*                        terrainProfile                       READ   terrainProfile                                                    NOTIFY terrainProfileChanged)
     Q_PROPERTY(QVariantList                           complexMissionItems                  READ   complexMissionItems                                               NOTIFY complexMissionItemsChanged)  ///< Each entry is a QVariantMap with keys "canonicalName" (insertion key) and "translatedName" (display string)
     Q_PROPERTY(QGeoCoordinate                         plannedHomePosition                  READ   plannedHomePosition                                               NOTIFY plannedHomePositionChanged)  ///< Includes AMSL altitude
     Q_PROPERTY(bool                                   homePositionSet                      READ   homePositionSet                                                   NOTIFY homePositionSetChanged)  ///< true: Home position has been set by the user
@@ -252,6 +256,7 @@ public:
 
     QmlObjectListModel* visualItems(void) { return _visualItems; }
     QmlObjectListModel* simpleFlightPathSegments(void) { return &_simpleFlightPathSegments; }
+    TerrainProfile* terrainProfile() const { return _terrainProfile; }
     QmlObjectListModel* directionArrows(void) { return &_directionArrows; }
     QVariantList complexMissionItems(void) const;
     QGeoCoordinate plannedHomePosition(void) const;
@@ -323,6 +328,7 @@ signals:
     void minAMSLAltitudeChanged(double minAMSLAltitude);
     void maxAMSLAltitudeChanged(double maxAMSLAltitude);
     void recalcTerrainProfile(void);
+    void terrainProfileChanged();
     void _recalcMissionFlightStatusSignal(void);
     void _recalcFlightPathSegmentsSignal(void);
     void _recalcSplinePathsSignal(void);
@@ -416,6 +422,7 @@ private:
     QGeoCoordinate _takeoffCoordinate;
     QGeoCoordinate _previousCoordinate;
     FlightPathSegment* _splitSegment = nullptr;
+    TerrainProfile* _terrainProfile = nullptr;
     bool _isInsertTakeoffValid = true;
     bool _isInsertLandValid = false;
     bool _isInsertROIValid = false;

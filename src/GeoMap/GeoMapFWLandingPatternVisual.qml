@@ -92,7 +92,7 @@ GeoMapLandingPatternVisuals {
         ShapePath {
             strokeColor: "black"
             strokeWidth: 1
-            fillColor: Qt.alpha(root.item.terrainCollision ? "red" : "orange", 0.5)
+            fillColor: Qt.alpha(root.item.terrainCollision ? QGroundControl.globalPalette.mapTerrainClearanceHit : "orange", 0.5)
             PathPolyline { path: glideSlopePath.screenPoints }
         }
     }

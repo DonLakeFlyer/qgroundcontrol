@@ -25,8 +25,9 @@ import "GeoMapAltitude.js" as GeoMapAltitude
 /// AC_WPNav): legs arriving at a terrain-frame item are draped over the DEM
 /// with a linear AGL ramp, legs arriving at a NAV_SPLINE_WAYPOINT follow the
 /// segment's 3D spline samples, all other legs are straight lines. Legs
-/// that pass below the terrain draw in collisionColor, as Plan view marks
-/// them. Stays visible
+/// that pass below the terrain draw in collisionColor. With a terrainProfile
+/// only the parts of a leg which do draw in it, and show through the terrain,
+/// and those under the minimum clearance draw in lowColor. Stays visible
 /// in 2D mode (crossfade3D off), same as GeoMapFlightPath. Rebuilt wholesale
 /// on any mission change (missions are edited, not streamed, so the flight
 /// path's incremental append API is not needed here).
@@ -44,7 +45,10 @@ GeoMapItem {
     property real homeTerrainBias: 0
     property real lineWidth: ScreenTools.defaultFontPixelHeight / 5
     property color lineColor: QGroundControl.globalPalette.mapMissionTrajectory
-    property color collisionColor: "red"
+    property color collisionColor: QGroundControl.globalPalette.mapTerrainClearanceHit
+    property color lowColor: lineColor
+    /// TerrainProfile of a plan being edited: what it found is drawn instead of a check against the drawn terrain
+    property var terrainProfile: null
 
     altitudeMode: GeoMapItem.Absolute
     crossfade3D: false
@@ -239,47 +243,63 @@ GeoMapItem {
     // Terrain sampling can't live in the _routePoints binding: terrainHeightAt
     // is not NOTIFY-reactive, so draping is re-run explicitly here on route
     // changes and on terrainHeightsChanged as DEM patches stream in.
-    // Returns the ribbon points and a highlight flag per point. An invalid
+    // Returns the ribbon points and a highlight per point. An invalid
     // coordinate breaks the ribbon (see FlightPathGeometry.setPath).
     function _expandedPath() {
         const points = root._routePoints
-        const collisions = root._legCollisions
         const coordinates = []
         const highlights = []
         for (let i = 0; i < points.length; ++i) {
             const coord = points[i].coordinate
             if (i > 0 && points[i].leg === GeoMapMissionPath.Interior) {
                 // No segment is flown from a complex item's entry to its exit: the ribbon starts again at the exit
-                const collision = (i + 1) < points.length && collisions[i + 1]
                 coordinates.push(QtPositioning.coordinate(), coord)
-                highlights.push(false, collision)
+                highlights.push(0, 0)
             } else if (i > 0) {
                 const prev = points[i - 1].coordinate
-                const collision = collisions[i]
-                // Restart a recolored leg at a copy of its start point so the color
-                // changes at the waypoint instead of blending along the leg
-                if (collision !== highlights[highlights.length - 1]) {
-                    coordinates.push(prev)
-                    highlights.push(collision)
-                }
+                const legPoints = [prev]
                 const spline = root._splineLegInterior(points, i)
                 if (spline.length > 0) {
-                    coordinates.push(...spline)
+                    legPoints.push(...spline)
                 } else if (points[i].leg === GeoMapMissionPath.Terrain && root.surfaceModel) {
-                    root._appendTerrainLeg(coordinates, prev, coord)
+                    root._appendTerrainLeg(legPoints, prev, coord)
                 } else {
-                    coordinates.push(...root._longLegSubdivision(prev, coord))
+                    legPoints.push(...root._longLegSubdivision(prev, coord))
                 }
-                coordinates.push(coord)
-                while (highlights.length < coordinates.length) {
-                    highlights.push(collision)
+                legPoints.push(coord)
+                for (const piece of root._coloredPieces(legPoints, root._legStretches(points, i))) {
+                    // Start a piece of another color at a copy of the point before it, so that the color changes there
+                    // instead of blending along the leg
+                    const recolored = piece.level !== highlights[highlights.length - 1]
+                    for (const point of recolored ? piece.points : piece.points.slice(1)) {
+                        coordinates.push(point)
+                        highlights.push(piece.level)
+                    }
                 }
             } else {
                 coordinates.push(coord)
-                highlights.push(points.length > 1 && collisions[1])
+                highlights.push(0)
             }
         }
         return { coordinates: coordinates, highlights: highlights }
+    }
+
+    // What to mark on the leg arriving at points[i], see GeoMapAltitude.coloredPieces
+    function _legStretches(points, i) {
+        if (root.terrainProfile) {
+            return points[i - 1].item ? root.terrainProfile.legStretches(points[i - 1].item) : []
+        }
+        return root._legCollisions[i] ? [{ begin: 0, end: 1, hit: true }] : []
+    }
+
+    function _coloredPieces(legPoints, stretches) {
+        return GeoMapAltitude.coloredPieces(
+                    legPoints, stretches, (from, to) => from.distanceTo(to),
+                    (from, to, fraction) => {
+                        const point = from.atDistanceAndAzimuth(from.distanceTo(to) * fraction, from.azimuthTo(to))
+                        return QtPositioning.coordinate(point.latitude, point.longitude,
+                                                        from.altitude + ((to.altitude - from.altitude) * fraction))
+                    })
     }
 
     // Interior points of the leg arriving at points[i] when it is flown as a
@@ -385,7 +405,7 @@ GeoMapItem {
         const points = root._routePoints
         const collisions = points.map(() => false)
         // A rover follows the ground: its constant-altitude legs aren't a flight path
-        if (!root.surfaceModel || (root.vehicle && root.vehicle.rover)) {
+        if (root.terrainProfile || !root.surfaceModel || (root.vehicle && root.vehicle.rover)) {
             return collisions
         }
         const straightUpTakeoff = !(root.vehicle && root.vehicle.fixedWing)
@@ -483,6 +503,16 @@ GeoMapItem {
         function onSplinePathsChanged() { root._scheduleReloadPath() }
     }
 
+    onTerrainProfileChanged: _scheduleReloadPath()
+
+    Connections {
+        target: root.terrainProfile
+
+        function onProfileChanged() {
+            Qt.callLater(root._redrapePath)
+        }
+    }
+
     readonly property bool _hasTerrainLeg: _routePoints.some(p => p.leg === GeoMapMissionPath.Terrain)
     // A route point with an unknown altitude stands on the terrain, see _displayAmsl: a simple item on the drawn
     // surface, which changes with the view, and any other on the terrain data. A survey that follows the terrain
@@ -538,6 +568,9 @@ GeoMapItem {
                     property real screenFactor: root._screenFactor
                     property color pathColor: root.lineColor
                     property color highlightColor: root.collisionColor
+                    property color secondHighlightColor: root.lowColor
+                    // A part below the terrain would not be seen otherwise
+                    property real highlightPull: root.terrainProfile ? 0.5 : 0
                     property real pathOpacity: root.node3DOpacity
                     // Ramps in as the terrain flattens, effectively disabling
                     // depth testing in 2D mode (see flightpath.vert)

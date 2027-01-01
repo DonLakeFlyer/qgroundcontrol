@@ -28,6 +28,7 @@
 #include "StructureScanComplexItem.h"
 #include "SurveyComplexItem.h"
 #include "TakeoffMissionItem.h"
+#include "TerrainProfile.h"
 #include "VTOLLandingComplexItem.h"
 #include "Vehicle.h"
 #include "VehicleSupports.h"
@@ -99,6 +100,11 @@ void MissionController::start(bool flyView)
 
     PlanElementController::start(flyView);
     _init();
+
+    if (!flyView && !_terrainProfile) {
+        _terrainProfile = new TerrainProfile(this, _controllerVehicle);
+        emit terrainProfileChanged();
+    }
 }
 
 void MissionController::_init(void)
@@ -1004,6 +1010,7 @@ FlightPathSegment* MissionController::_createFlightPathSegmentWorker(VisualItemP
     connect(segment, &FlightPathSegment::coord2AMSLAltChanged, this, &MissionController::_recalcMissionFlightStatusSignal, Qt::QueuedConnection);
     connect(segment, &FlightPathSegment::amslTerrainHeightsChanged, this, &MissionController::recalcTerrainProfile, Qt::QueuedConnection);
     connect(segment, &FlightPathSegment::terrainCollisionChanged, this, &MissionController::recalcTerrainProfile, Qt::QueuedConnection);
+    connect(segment, &FlightPathSegment::terrainQueryPendingChanged, this, &MissionController::recalcTerrainProfile, Qt::QueuedConnection);
 
     return segment;
 }

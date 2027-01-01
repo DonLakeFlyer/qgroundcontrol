@@ -549,6 +549,11 @@ void SurveyComplexItemTest::_testSplitConcaveSaveLoad()
     QString errorString;
     SurveyComplexItem* loadedItem = new SurveyComplexItem(planController(), false /* flyView */, QString() /* kmlFile */);
     QVERIFY(loadedItem->load(items[0].toObject(), 10, errorString));
+
+    // The map is fitted to these when the plan is opened
+    QVERIFY(loadedItem->boundingCube()->isValid());
+    QCOMPARE_LT(loadedItem->boundingCube()->pointNW.distanceTo(_surveyItem->boundingCube()->pointNW), 0.1);
+    QCOMPARE_LT(loadedItem->boundingCube()->pointSE.distanceTo(_surveyItem->boundingCube()->pointSE), 0.1);
     QVERIFY2(errorString.isEmpty(), qPrintable(errorString));
     QVERIFY(loadedItem->splitConcavePolygons()->rawValue().toBool());
 
